@@ -88,4 +88,14 @@ class User extends Authenticatable
     {
         return $this->hasMany(Listing::class, 'supplier_id');
     }
+
+    public function buyerRfqs(): HasMany
+    {
+        return $this->hasMany(Rfq::class, 'buyer_id');
+    }
+
+    public function supplierRfqs(): HasMany
+    {
+        return $this->hasMany(Rfq::class, 'supplier_id');
+    }
 }
