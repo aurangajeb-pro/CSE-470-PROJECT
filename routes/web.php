@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\QualityController;
 use App\Http\Controllers\RfqController;
 use Illuminate\Support\Facades\Route;
 
@@ -17,6 +18,12 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->n
 
 Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): void {
     Route::view('/dashboard', 'dashboard')->name('dashboard');
+
+    // F16: Quality classification and inspection history
+    Route::get('/quality/batches/{batch}', [QualityController::class, 'show'])->name('quality.show');
+    Route::post('/quality/batches/{batch}', [QualityController::class, 'store'])
+        ->middleware('role:supplier,admin')
+        ->name('quality.store');
 
     Route::get('/rfqs', [RfqController::class, 'index'])->name('rfqs.index');
     Route::get('/rfqs/{rfq}', [RfqController::class, 'show'])->name('rfqs.show');

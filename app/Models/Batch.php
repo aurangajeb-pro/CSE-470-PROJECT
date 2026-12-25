@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Batch extends Model
 {
@@ -41,6 +42,16 @@ class Batch extends Model
     public function listings(): HasMany
     {
         return $this->hasMany(Listing::class, 'batch_id');
+    }
+
+    public function qualityInspections(): HasMany
+    {
+        return $this->hasMany(QualityInspection::class, 'batch_id')->orderByDesc('id');
+    }
+
+    public function latestQualityInspection(): HasOne
+    {
+        return $this->hasOne(QualityInspection::class, 'batch_id')->latestOfMany();
     }
 
     public function allocatedKg(): string
