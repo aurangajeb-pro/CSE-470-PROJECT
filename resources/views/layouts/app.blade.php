@@ -17,6 +17,7 @@
                 <nav class="flex flex-wrap items-center gap-3 text-sm font-medium text-slate-700">
                     @auth
                         <a href="{{ route('dashboard') }}" class="rounded px-2 py-1 hover:bg-slate-100">Dashboard</a>
+                        <a href="{{ route('rfqs.index') }}" class="rounded px-2 py-1 hover:bg-slate-100">RFQs</a>
                     @endauth
                 </nav>
             </div>
