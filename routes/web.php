@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\RfqController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route(auth()->check() ? 'dashboard' : 'login'))->name('home');
@@ -16,4 +17,9 @@ Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->n
 
 Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): void {
     Route::view('/dashboard', 'dashboard')->name('dashboard');
+
+    Route::get('/rfqs', [RfqController::class, 'index'])->name('rfqs.index');
+    Route::get('/rfqs/{rfq}', [RfqController::class, 'show'])->name('rfqs.show');
+    Route::post('/rfqs', [RfqController::class, 'store'])->middleware('role:bulk_buyer')->name('rfqs.store');
+    Route::post('/rfqs/{rfq}/cancel', [RfqController::class, 'cancel'])->name('rfqs.cancel');
 });
