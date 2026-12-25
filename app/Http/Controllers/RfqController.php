@@ -2,8 +2,10 @@
 
 namespace App\Http\Controllers;
 
+use App\Enums\Channel;
 use App\Exceptions\DomainException;
 use App\Http\Requests\StoreRfqRequest;
+use App\Models\Listing;
 use App\Models\Rfq;
 use App\Services\QuotationService;
 use Illuminate\Http\RedirectResponse;
@@ -29,8 +31,24 @@ class RfqController extends Controller
             ->orderByDesc('created_at')
             ->paginate(15);
 
+        $listings = collect();
+        $listing = null;
+        if ($user->can('create', Rfq::class)) {
+            $listings = Listing::query()
+                ->with(['batch', 'supplier'])
+                ->where('channel', Channel::B2b->value)
+                ->where('supplier_id', '<>', $user->id)
+                ->availableForTrade()
+                ->orderByDesc('created_at')
+                ->get();
+            $listingId = filter_var($request->query('listing_id'), FILTER_VALIDATE_INT);
+            $listing = $listingId === false ? null : $listings->find($listingId);
+        }
+
         return view('rfqs.index', [
             'rfqs' => $rfqs,
+            'listings' => $listings,
+            'listing' => $listing,
         ]);
     }
 
