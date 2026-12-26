@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\QualityController;
+use App\Http\Controllers\QuotationController;
 use App\Http\Controllers\RfqController;
 use Illuminate\Support\Facades\Route;
 
@@ -29,4 +30,11 @@ Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): v
     Route::get('/rfqs/{rfq}', [RfqController::class, 'show'])->name('rfqs.show');
     Route::post('/rfqs', [RfqController::class, 'store'])->middleware('role:bulk_buyer')->name('rfqs.store');
     Route::post('/rfqs/{rfq}/cancel', [RfqController::class, 'cancel'])->name('rfqs.cancel');
+
+    Route::get('/quotations/compare', [QuotationController::class, 'compare'])
+        ->middleware('role:bulk_buyer')
+        ->name('quotations.compare');
+    Route::post('/rfqs/{rfq}/revise', [QuotationController::class, 'revise'])->name('quotations.revise');
+    Route::post('/quotations/{quotation}/accept', [QuotationController::class, 'accept'])->name('quotations.accept');
+    Route::post('/quotations/{quotation}/reject', [QuotationController::class, 'reject'])->name('quotations.reject');
 });
