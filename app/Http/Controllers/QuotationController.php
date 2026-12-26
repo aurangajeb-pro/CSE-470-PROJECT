@@ -28,7 +28,7 @@ class QuotationController extends Controller
         $buyerId = $request->user()->id;
 
         $acceptedOffers = Quotation::query()
-            ->with(['rfq.listing.batch.latestQualityInspection', 'rfq.listing.supplier', 'rfq.supplier'])
+            ->with(['rfq.listing.batch', 'rfq.listing.supplier', 'rfq.supplier'])
             ->where('status', QuotationStatus::Accepted->value)
             ->where('expires_at', '>', now())
             ->whereHas('rfq', function ($q) use ($buyerId): void {

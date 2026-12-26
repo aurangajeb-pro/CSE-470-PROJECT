@@ -32,8 +32,13 @@
     @endcan
 
     <div class="rounded-lg border border-slate-200 bg-white p-6">
-        <div class="flex items-center justify-between">
+        <div class="flex flex-wrap items-center justify-between gap-3">
             <h1 class="text-xl font-bold text-slate-900">Requests for Quotation</h1>
+            @can('create', \App\Models\Rfq::class)
+                <a href="{{ route('quotations.compare') }}" class="rounded bg-emerald-700 px-3 py-2 text-xs font-semibold text-white hover:bg-emerald-800">
+                    Compare Accepted Offers
+                </a>
+            @endcan
         </div>
 
         <div class="mt-4 overflow-x-auto">

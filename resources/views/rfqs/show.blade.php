@@ -34,7 +34,7 @@
     </div>
 
     <div class="rounded-lg border border-slate-200 bg-white p-6">
-        <h2 class="text-lg font-semibold text-slate-900">Quotation</h2>
+        <h2 class="text-lg font-semibold text-slate-900">Quotation History</h2>
         <div class="mt-4 space-y-4">
             @foreach ($rfq->quotations as $quote)
                 <div class="rounded border border-slate-200 p-4 text-sm">
@@ -55,9 +55,33 @@
                         <div><dt class="text-slate-500">Offer Expiry</dt><dd>{{ \App\Support\DhakaTime::format($quote->expires_at) }}</dd></div>
                     </dl>
                     <p class="mt-2 text-xs text-slate-600">Delivery Terms: {{ $quote->delivery_terms }}</p>
+                    @if ($rfq->status === \App\Enums\RfqStatus::Open && now()->lt($rfq->expires_at)
+                        && $quote->status === \App\Enums\QuotationStatus::Pending && ! $quote->isExpired())
+                        @can('respond', [$rfq, $quote])
+                            <div class="mt-3 flex gap-2">
+                                <form method="POST" action="{{ route('quotations.accept', $quote->id) }}">
+                                    @csrf
+                                    <button type="submit" class="rounded bg-emerald-700 px-3 py-1.5 text-xs font-semibold text-white">Accept Terms</button>
+                                </form>
+                                <form method="POST" action="{{ route('quotations.reject', $quote->id) }}">
+                                    @csrf
+                                    <button type="submit" class="rounded border border-rose-300 bg-rose-50 px-3 py-1.5 text-xs font-semibold text-rose-800">Reject Offer</button>
+                                </form>
+                            </div>
+                        @endcan
+                    @endif
                 </div>
             @endforeach
         </div>
     </div>
+    @can('revise', $rfq)
+        @if ($rfq->status === \App\Enums\RfqStatus::Open && now()->lt($rfq->expires_at)
+            && ! $rfq->quotations->contains(fn ($quote) => $quote->accepted_at !== null))
+            <div class="rounded-lg border border-slate-200 bg-white p-6">
+                <h2 class="text-lg font-semibold text-slate-900">Revise Terms or Make a Counteroffer</h2>
+                @include('rfqs.revision-form')
+            </div>
+        @endif
+    @endcan
 </div>
 @endsection
