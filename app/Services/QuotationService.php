@@ -16,6 +16,7 @@ use App\Models\Rfq;
 use App\Models\User;
 use App\Support\Decimal;
 use App\Support\DhakaTime;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\DB;
 
 class QuotationService
@@ -118,6 +119,170 @@ class QuotationService
                 'conversation' => $conversation,
             ];
         });
+
+        return $result;
+    }
+
+    /**
+     * F07: Submit revised terms and supersede the prior pending offer.
+     */
+    public function reviseOffer(int $rfqId, int $actorId, array $terms): Quotation
+    {
+        $result = DB::transaction(function () use ($rfqId, $actorId, $terms) {
+            $actor = User::query()->findOrFail($actorId);
+
+            /** @var Rfq $rfq */
+            $rfq = Rfq::query()->lockForUpdate()->findOrFail($rfqId);
+            if (! $actor->can('revise', $rfq)) {
+                throw new DomainException('Only active RFQ participants with the appropriate role may revise an offer.');
+            }
+            if ($rfq->status !== RfqStatus::Open) {
+                throw new DomainException('Cannot revise offers on a closed RFQ.');
+            }
+            if ($this->expireLockedOffer($rfq)) {
+                return new DomainException('This RFQ has expired and can no longer be revised.');
+            }
+
+            $accepted = Quotation::query()
+                ->where('rfq_id', $rfq->id)
+                ->whereNotNull('accepted_at')
+                ->lockForUpdate()
+                ->first();
+
+            if ($accepted !== null) {
+                $this->expireLockedOffer($rfq, $accepted);
+
+                return new DomainException('An offer was accepted for this RFQ. Open a fresh RFQ to renegotiate after cancellation or expiry.');
+            }
+
+            $listing = $this->lockTradeListing($rfq->listing_id);
+
+            $quantity = Decimal::qty($terms['quantity']);
+            $unitPrice = Decimal::money($terms['unit_price_bdt']);
+            $deliveryCharge = Decimal::money($terms['delivery_charge_bdt'] ?? '0.00');
+            $shipmentCount = (int) $terms['planned_shipment_count'];
+            $paymentTerms = PaymentTerms::from($terms['payment_terms']);
+            $expiresAt = isset($terms['expires_date'])
+                ? DhakaTime::endOfDhakaDayUtc($terms['expires_date'])
+                : CarbonImmutable::instance($rfq->expires_at);
+
+            if ($expiresAt->lessThanOrEqualTo(now())) {
+                throw new DomainException('Offer expiry date must be in the future.');
+            }
+            if ($expiresAt->greaterThan($rfq->expires_at)) {
+                throw new DomainException('Offer expiry date cannot exceed the RFQ expiry date.');
+            }
+
+            $availableKg = $listing->availableKg();
+            if (Decimal::comp($quantity, $listing->min_order_quantity, Decimal::QTY_SCALE) < 0) {
+                throw new DomainException("Quantity must be at least the listing minimum ({$listing->min_order_quantity} kg).");
+            }
+            if (Decimal::comp($quantity, $availableKg, Decimal::QTY_SCALE) > 0) {
+                throw new DomainException("Quantity exceeds current available stock ({$availableKg} kg).");
+            }
+            if (! Decimal::isPositive($unitPrice, Decimal::MONEY_SCALE) || Decimal::comp($deliveryCharge, '0', Decimal::MONEY_SCALE) < 0 || $shipmentCount < 1) {
+                throw new DomainException('Invalid price, delivery charge, or planned shipment count.');
+            }
+
+            $advanceAmount = $this->resolveAdvanceAmount(
+                $paymentTerms,
+                $quantity,
+                $unitPrice,
+                $deliveryCharge,
+                $terms['advance_amount_bdt'] ?? null
+            );
+
+            Quotation::query()
+                ->where('rfq_id', $rfq->id)
+                ->where('status', QuotationStatus::Pending->value)
+                ->lockForUpdate()
+                ->update(['status' => QuotationStatus::Superseded]);
+
+            $maxRev = (int) Quotation::query()->where('rfq_id', $rfq->id)->max('revision');
+
+            $quotation = Quotation::query()->create([
+                'rfq_id' => $rfq->id,
+                'offered_by_user_id' => $actor->id,
+                'revision' => $maxRev + 1,
+                'quantity' => $quantity,
+                'unit_price_bdt' => $unitPrice,
+                'delivery_charge_bdt' => $deliveryCharge,
+                'delivery_terms' => trim($terms['delivery_terms']),
+                'planned_shipment_count' => $shipmentCount,
+                'payment_terms' => $paymentTerms,
+                'advance_amount_bdt' => $advanceAmount,
+                'expires_at' => $expiresAt,
+                'status' => QuotationStatus::Pending,
+            ]);
+
+            return $quotation;
+        });
+
+        if ($result instanceof DomainException) {
+            throw $result;
+        }
+
+        return $result;
+    }
+
+    /**
+     * F07: The other participant accepts a pending offer. Freezes terms without creating an order or reserving stock.
+     */
+    public function acceptOffer(int $quotationId, int $actorId): Quotation
+    {
+        $result = DB::transaction(function () use ($quotationId, $actorId) {
+            [$rfq, $quotation] = $this->lockQuotation($quotationId);
+            $this->assertCanRespond($rfq, $quotation, $actorId);
+            if ($rfq->status !== RfqStatus::Open) {
+                throw new DomainException('RFQ is not open.');
+            }
+            if ($this->expireLockedOffer($rfq, $quotation)) {
+                return new DomainException('This quotation or its RFQ has expired.');
+            }
+            if ($quotation->status !== QuotationStatus::Pending) {
+                throw new DomainException('Only a pending quotation revision can be accepted.');
+            }
+            $this->lockTradeListing($rfq->listing_id);
+
+            $quotation->update([
+                'status' => QuotationStatus::Accepted,
+                'accepted_at' => now(),
+                'responded_at' => now(),
+            ]);
+
+            return $quotation->fresh();
+        });
+
+        if ($result instanceof DomainException) {
+            throw $result;
+        }
+
+        return $result;
+    }
+
+    public function rejectOffer(int $quotationId, int $actorId): Quotation
+    {
+        $result = DB::transaction(function () use ($quotationId, $actorId) {
+            [$rfq, $quotation] = $this->lockQuotation($quotationId);
+            $this->assertCanRespond($rfq, $quotation, $actorId);
+            if ($rfq->status === RfqStatus::Open && $this->expireLockedOffer($rfq, $quotation)) {
+                return new DomainException('This quotation or its RFQ has expired.');
+            }
+            if ($rfq->status !== RfqStatus::Open || $quotation->status !== QuotationStatus::Pending) {
+                throw new DomainException('Only a pending quotation on an open RFQ can be rejected.');
+            }
+
+            $quotation->update([
+                'status' => QuotationStatus::Rejected,
+                'responded_at' => now(),
+            ]);
+
+            return $quotation->fresh();
+        });
+
+        if ($result instanceof DomainException) {
+            throw $result;
+        }
 
         return $result;
     }
@@ -228,6 +393,14 @@ class QuotationService
         }
 
         return $listing;
+    }
+
+    private function assertCanRespond(Rfq $rfq, Quotation $quotation, int $actorId): void
+    {
+        $actor = User::query()->findOrFail($actorId);
+        if (! $actor->can('respond', [$rfq, $quotation])) {
+            throw new DomainException('Only the other active RFQ participant may respond to this offer.');
+        }
     }
 
     private function markRfqExpired(Rfq $rfq): void
