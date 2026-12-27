@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
 use App\Http\Controllers\QualityController;
 use App\Http\Controllers\QuotationController;
@@ -37,6 +38,12 @@ Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): v
     Route::post('/admin/verification/{verification}/review', [VerificationController::class, 'review'])
         ->middleware('role:admin')
         ->name('verification.review');
+
+    Route::middleware('role:admin')->group(function (): void {
+        Route::get('/admin/accounts', [AdminController::class, 'accounts'])->name('admin.accounts');
+        Route::post('/admin/accounts/{user}/status', [AdminController::class, 'updateAccountStatus'])->name('admin.accounts.status');
+        Route::post('/admin/accounts/{user}/roles', [AdminController::class, 'updateRoles'])->name('admin.accounts.roles');
+    });
 
     Route::get('/rfqs', [RfqController::class, 'index'])->name('rfqs.index');
     Route::get('/rfqs/{rfq}', [RfqController::class, 'show'])->name('rfqs.show');
