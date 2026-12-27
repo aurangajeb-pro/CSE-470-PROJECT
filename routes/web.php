@@ -4,6 +4,7 @@ use App\Http\Controllers\AuthController;
 use App\Http\Controllers\QualityController;
 use App\Http\Controllers\QuotationController;
 use App\Http\Controllers\RfqController;
+use App\Http\Controllers\VerificationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route(auth()->check() ? 'dashboard' : 'login'))->name('home');
@@ -25,6 +26,17 @@ Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): v
     Route::post('/quality/batches/{batch}', [QualityController::class, 'store'])
         ->middleware('role:supplier,admin')
         ->name('quality.store');
+
+    // F14: Optional business identity verification
+    Route::get('/verification', [VerificationController::class, 'index'])->name('verification.index');
+    Route::post('/verification', [VerificationController::class, 'store'])
+        ->middleware('role:supplier,bulk_buyer')
+        ->name('verification.store');
+    Route::get('/verification/{verification}/document', [VerificationController::class, 'downloadDocument'])
+        ->name('verification.document');
+    Route::post('/admin/verification/{verification}/review', [VerificationController::class, 'review'])
+        ->middleware('role:admin')
+        ->name('verification.review');
 
     Route::get('/rfqs', [RfqController::class, 'index'])->name('rfqs.index');
     Route::get('/rfqs/{rfq}', [RfqController::class, 'show'])->name('rfqs.show');
