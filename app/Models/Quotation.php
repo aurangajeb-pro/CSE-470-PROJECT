@@ -8,6 +8,7 @@ use App\Support\Decimal;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Quotation extends Model
 {
@@ -55,6 +56,11 @@ class Quotation extends Model
     public function offeredBy(): BelongsTo
     {
         return $this->belongsTo(User::class, 'offered_by_user_id');
+    }
+
+    public function order(): HasOne
+    {
+        return $this->hasOne(Order::class, 'quotation_id');
     }
 
     public function subtotalBdt(): string

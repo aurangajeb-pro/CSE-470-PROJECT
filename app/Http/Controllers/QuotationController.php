@@ -8,6 +8,7 @@ use App\Exceptions\DomainException;
 use App\Http\Requests\ReviseQuotationRequest;
 use App\Models\Quotation;
 use App\Models\Rfq;
+use App\Services\OrderService;
 use App\Services\QuotationService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -17,6 +18,7 @@ class QuotationController extends Controller
 {
     public function __construct(
         private readonly QuotationService $quotationService,
+        private readonly OrderService $orderService,
     ) {
     }
 
@@ -68,7 +70,7 @@ class QuotationController extends Controller
         try {
             $this->quotationService->acceptOffer($quotation->id, $request->user()->id);
 
-            return back()->with('success', "Quotation Rev {$quotation->revision} accepted and terms frozen. Stock remains unreserved.");
+            return back()->with('success', "Quotation Rev {$quotation->revision} accepted and terms frozen. Stock remains unreserved until checkout.");
         } catch (DomainException $e) {
             return back()->withErrors(['domain' => $e->getMessage()]);
         }
@@ -86,6 +88,19 @@ class QuotationController extends Controller
         } catch (DomainException $e) {
             return back()->withErrors(['domain' => $e->getMessage()]);
         }
+
+    public function checkout(Request $request, Quotation $quotation): RedirectResponse
+    {
+        abort_unless($quotation->rfq->buyer_id === $request->user()->id, 403);
+
+        try {
+            $order = $this->orderService->createFromQuotation($quotation->id, $request->user()->id);
+
+            return redirect()->route('orders.show', $order)->with('success', "Order #{$order->id} confirmed and stock reserved.");
+        } catch (DomainException $e) {
+            return back()->withErrors(['domain' => $e->getMessage()]);
+        }
+    }
     }
 
 }
