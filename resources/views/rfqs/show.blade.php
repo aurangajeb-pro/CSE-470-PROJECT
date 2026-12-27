@@ -55,6 +55,16 @@
                         <div><dt class="text-slate-500">Offer Expiry</dt><dd>{{ \App\Support\DhakaTime::format($quote->expires_at) }}</dd></div>
                     </dl>
                     <p class="mt-2 text-xs text-slate-600">Delivery Terms: {{ $quote->delivery_terms }}</p>
+                    @if ($quote->order)
+                        <a href="{{ route('orders.show', $quote->order) }}" class="mt-3 inline-block text-emerald-700 hover:underline">View Order #{{ $quote->order->id }}</a>
+                    @elseif ($rfq->buyer_id === auth()->id() && auth()->user()->hasRole('bulk_buyer')
+                        && $rfq->status === \App\Enums\RfqStatus::Open && now()->lt($rfq->expires_at)
+                        && $quote->status === \App\Enums\QuotationStatus::Accepted && ! $quote->isExpired())
+                        <form method="POST" action="{{ route('quotations.checkout', $quote) }}" class="mt-3">
+                            @csrf
+                            <button class="rounded bg-emerald-700 px-3 py-1.5 font-semibold text-white">Confirm Purchase &amp; Reserve Stock</button>
+                        </form>
+                    @endif
                     @if ($rfq->status === \App\Enums\RfqStatus::Open && now()->lt($rfq->expires_at)
                         && $quote->status === \App\Enums\QuotationStatus::Pending && ! $quote->isExpired())
                         @can('respond', [$rfq, $quote])
