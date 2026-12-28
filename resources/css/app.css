@@ -4,3 +4,130 @@
 @source '../../storage/framework/views/*.php';
 @source '../**/*.blade.php';
 @source '../**/*.js';
+
+@font-face {
+    font-family: 'Hanken Grotesk';
+    src: url('../fonts/hanken-grotesk.woff2') format('woff2');
+    font-weight: 100 900;
+    font-display: swap;
+}
+
+/* Every page uses these Tailwind names, so changing them here restyles the whole site. */
+@theme {
+    --font-sans: 'Hanken Grotesk', 'Segoe UI', system-ui, sans-serif;
+
+    --text-xs: 0.8125rem;
+    --text-xs--line-height: 1.5;
+    --text-sm: 0.9rem;
+    --text-sm--line-height: 1.55;
+
+    --radius: 0.5rem;
+    --radius-md: 0.5rem;
+    --radius-lg: 0.875rem;
+
+    --color-slate-50: #f6f6f3;
+    --color-slate-100: #ecede8;
+    --color-slate-200: #dfe1da;
+    --color-slate-300: #c3c8be;
+    --color-slate-400: #6f786f;
+    --color-slate-500: #5c665e;
+    --color-slate-600: #48524b;
+    --color-slate-700: #343d37;
+    --color-slate-800: #1f2b25;
+    --color-slate-900: #121b16;
+
+    --color-emerald-50: #e9f6ef;
+    --color-emerald-100: #d3eddf;
+    --color-emerald-700: #0a7350;
+    --color-emerald-800: #075a3f;
+    --color-emerald-900: #0b3d2d;
+    --color-emerald-950: #082b20;
+
+    --color-thread: #ff7a59;
+}
+
+@layer base {
+    body { font-variant-numeric: tabular-nums; }
+
+    h1, h2, h3 { letter-spacing: -0.012em; text-wrap: balance; }
+
+    :focus-visible { outline: 3px solid var(--color-thread); outline-offset: 2px; }
+
+    main :is(input:not([type='checkbox'], [type='radio'], [type='hidden']), select, textarea) {
+        min-height: 2.5rem;
+        max-width: 100%;
+        padding: 0.4rem 0.75rem;
+        border: 1px solid var(--color-slate-300);
+        border-radius: var(--radius);
+        background-color: #fff;
+        color: var(--color-slate-900);
+        font-size: 0.9rem;
+    }
+    main :is(input, select, textarea):hover:not(:disabled) { border-color: var(--color-slate-400); }
+    main :is(input, select, textarea):focus-visible { border-color: var(--color-emerald-700); outline-color: #0a735055; outline-offset: 0; }
+    main :is(input, select, textarea):disabled { background-color: var(--color-slate-100); color: var(--color-slate-500); }
+    main input::placeholder, main textarea::placeholder { color: var(--color-slate-400); opacity: 1; }
+    main input[type='checkbox'], main input[type='radio'] { width: 1.05rem; height: 1.05rem; accent-color: var(--color-emerald-700); }
+
+    /* Labels that wrap a plain input, as on the account page */
+    main label > :is(input, select, textarea):not([class], [type='checkbox'], [type='radio']) { display: block; width: 100%; margin-top: 0.25rem; }
+
+    button, summary { cursor: pointer; }
+    main button { min-height: 2.25rem; font-weight: 600; transition: background-color 0.15s, border-color 0.15s; }
+    main button:not([class]) { padding: 0.4rem 1rem; border-radius: var(--radius); background-color: var(--color-emerald-700); color: #fff; font-size: 0.9rem; }
+    main button:not([class]):hover { background-color: var(--color-emerald-800); }
+    main button:hover { filter: brightness(0.96); }
+
+    main a:not([class]) { color: var(--color-emerald-700); font-weight: 600; text-underline-offset: 3px; }
+    main a:not([class]):hover { text-decoration: underline; }
+
+    main thead th { font-weight: 600; text-transform: none; font-size: 0.8125rem; white-space: nowrap; }
+    /* Small forms inside table rows stay on one line */
+    main td form:not([class]) { display: flex; align-items: center; gap: 0.4rem; }
+    main td label { white-space: nowrap; }
+    main label > input[type='checkbox'] { vertical-align: -0.15rem; }
+    main td label > input:not([class], [type='checkbox'], [type='radio']) { display: inline-block; width: 6.5rem; margin-top: 0; }
+    main td :is(input:not([type='checkbox'], [type='radio']), select, button, button:not([class])) { min-height: 2.1rem; padding: 0.2rem 0.6rem; font-size: 0.8125rem; }
+
+    main tbody tr:hover { background-color: var(--color-slate-50); }
+}
+
+@layer components {
+    .badge { display: inline-flex; align-items: center; gap: 0.4rem; padding: 0.1rem 0.6rem; border-radius: 99px; font-size: 0.8125rem; font-weight: 600; line-height: 1.5; white-space: nowrap; }
+    .badge::before { content: ''; width: 0.45rem; height: 0.45rem; border-radius: 50%; background: currentColor; }
+    .badge > span::first-letter { text-transform: uppercase; }
+    .badge > span { display: inline-block; }
+    .badge-good { background: #d3eddf; color: #075a3f; }
+    .badge-wait { background: #fdebc8; color: #7a4a00; }
+    .badge-move { background: #dbe8fb; color: #1c4a8a; }
+    .badge-stop { background: #fbdcd8; color: #96231a; }
+    .badge-idle { background: #e6e8e2; color: #48524b; }
+
+    .panel { border: 1px solid var(--color-slate-200); border-radius: var(--radius-lg); background: #fff; }
+    .field > label, .field > .label { display: block; margin-bottom: 0.3rem; font-size: 0.9rem; font-weight: 600; color: var(--color-slate-700); }
+    .field > :is(input, select) { width: 100%; }
+    .btn { display: inline-flex; min-height: 2.5rem; align-items: center; justify-content: center; padding: 0.45rem 1.1rem; border-radius: var(--radius); background: var(--color-emerald-700); color: #fff; font-size: 0.9rem; font-weight: 600; }
+    .btn:hover { background: var(--color-emerald-800); }
+    .btn-quiet { border: 1px solid var(--color-slate-300); background: #fff; color: var(--color-slate-800); }
+    .btn-quiet:hover { background: var(--color-slate-100); }
+
+    .side-link { display: flex; min-height: 2.75rem; align-items: center; padding: 0.3rem 0.75rem; border-radius: var(--radius); color: #cfe3d9; font-size: 0.9rem; font-weight: 500; }
+    @media (min-width: 64rem) { .side-link { min-height: 1.8rem; padding-block: 0.1rem; } }
+    .side-link:hover { background: #ffffff14; color: #fff; }
+    .side-link[aria-current] { background: #fff; color: var(--color-emerald-900); font-weight: 700; }
+
+    /* Woven fabric sample, coloured from the batch's own colour */
+    .swatch {
+        background-color: var(--cloth);
+        background-image:
+            repeating-linear-gradient(45deg, #ffffff2e 0 2px, transparent 2px 7px),
+            repeating-linear-gradient(-45deg, #00000024 0 2px, transparent 2px 7px),
+            linear-gradient(160deg, #ffffff30, transparent 45%, #0000002e);
+    }
+}
+
+@media print {
+    body { background: #fff; }
+    .app-main { margin: 0 !important; }
+}
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
