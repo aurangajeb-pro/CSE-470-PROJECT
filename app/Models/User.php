@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\BusinessVerificationStatus;
 use App\Enums\RoleName;
 use App\Enums\UserStatus;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -97,5 +98,17 @@ class User extends Authenticatable
     public function supplierRfqs(): HasMany
     {
         return $this->hasMany(Rfq::class, 'supplier_id');
+    }
+
+    public function businessVerifications(): HasMany
+    {
+        return $this->hasMany(BusinessVerification::class, 'user_id');
+    }
+
+    public function isBusinessVerified(): bool
+    {
+        return $this->businessVerifications()
+            ->where('status', BusinessVerificationStatus::Approved->value)
+            ->exists();
     }
 }

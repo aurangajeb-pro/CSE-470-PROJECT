@@ -18,6 +18,10 @@
                     @auth
                         <a href="{{ route('dashboard') }}" class="rounded px-2 py-1 hover:bg-slate-100">Dashboard</a>
                         <a href="{{ route('rfqs.index') }}" class="rounded px-2 py-1 hover:bg-slate-100">RFQs</a>
+                        <a href="{{ route('verification.index') }}" class="rounded px-2 py-1 hover:bg-slate-100">Verification</a>
+                        @if(auth()->user()->hasRole('admin'))
+                            <a href="{{ route('admin.accounts') }}" class="rounded bg-amber-50 px-2 py-1 text-amber-900 hover:bg-amber-100">Admin Accounts</a>
+                        @endif
                     @endauth
                 </nav>
             </div>
