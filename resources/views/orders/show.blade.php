@@ -176,6 +176,37 @@
         </div>
     </section>
 
+    @if ($reviewableItems->isNotEmpty())
+        <section class="panel p-6">
+            <h2 class="text-lg font-semibold text-slate-900">Write a Review</h2>
+            @foreach ($reviewableItems as $item)
+                <form method="POST" action="{{ route('reviews.store') }}" class="mt-4 space-y-2 text-sm">
+                    @csrf
+                    <input type="hidden" name="order_item_id" value="{{ $item->id }}">
+                    <h3 class="font-semibold">{{ $item->material_snapshot['material_type'] }}</h3>
+                    <label class="block">Supplier rating (1 to 5) <input type="number" name="supplier_rating" min="1" max="5" required></label>
+                    <label class="block">Material rating (1 to 5) <input type="number" name="material_rating" min="1" max="5" required></label>
+                    <label class="block">Review <textarea name="body" maxlength="2000" required></textarea></label>
+                    <button class="btn">Submit Review</button>
+                </form>
+            @endforeach
+        </section>
+    @endif
+
+    @if (in_array(auth()->id(), [$order->buyer_id, $order->supplier_id], true))
+        <section class="panel p-6">
+            <h2 class="text-lg font-semibold text-slate-900">Open a Dispute</h2>
+            <form method="POST" action="{{ route('disputes.store') }}" class="mt-4 space-y-2 text-sm">
+                @csrf
+                <input type="hidden" name="order_id" value="{{ $order->id }}">
+                <label class="block">Category <input name="category" maxlength="120" value="{{ old('category') }}" placeholder="Quality, quantity or delivery" required></label>
+                <label class="block">What went wrong? <textarea name="description" maxlength="2000" required>{{ old('description') }}</textarea></label>
+                <label class="block">Supporting details (optional) <textarea name="supporting_details" maxlength="2000">{{ old('supporting_details') }}</textarea></label>
+                <button class="btn">Open Dispute</button>
+            </form>
+        </section>
+    @endif
+
     <section class="panel p-6">
         <h2 class="text-lg font-semibold text-slate-900">Order History</h2>
         <ol class="mt-3 space-y-2 text-sm">
