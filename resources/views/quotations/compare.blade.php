@@ -46,7 +46,10 @@
                             <td class="px-3 py-2">{{ \App\Support\DhakaTime::format($quote->expires_at) }}</td>
                             <td class="px-3 py-2">
                                 @if ($rfq->listing->isAvailableForTrade() && \App\Support\Decimal::comp($rfq->listing->availableKg(), $quote->quantity) >= 0)
-                                    <span class="text-slate-600">Available</span>
+                                    <form method="POST" action="{{ route('quotations.checkout', $quote) }}">
+                                        @csrf
+                                        <button class="rounded bg-emerald-700 px-3 py-1.5 font-semibold text-white">Confirm &amp; Buy</button>
+                                    </form>
                                 @else
                                     <span class="text-slate-600">Listing or offered quantity unavailable</span>
                                 @endif

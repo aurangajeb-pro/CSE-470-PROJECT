@@ -61,6 +61,7 @@ class RfqController extends Controller
             'buyer',
             'supplier',
             'quotations.offeredBy',
+            'quotations.order',
             'conversation',
         ]);
 
