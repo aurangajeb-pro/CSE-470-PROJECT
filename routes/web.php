@@ -2,6 +2,7 @@
 
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LedgerController;
 use App\Http\Controllers\MessageController;
@@ -35,9 +36,7 @@ Route::get('/marketplace/small-lots', [SmallLotController::class, 'index'])->nam
 Route::get('/marketplace/small-lots/{listing}', [SmallLotController::class, 'show'])->name('small-lots.show');
 
 Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): void {
-    Route::get('/dashboard', fn () => view('dashboard', [
-        'unreadNotificationsCount' => request()->user()->unreadNotifications()->count(),
-    ]))->name('dashboard');
+    Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
 
     // F16: Quality classification and inspection history
     Route::get('/quality/batches/{batch}', [QualityController::class, 'show'])->name('quality.show');
