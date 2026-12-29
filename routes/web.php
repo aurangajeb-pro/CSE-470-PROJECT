@@ -20,6 +20,7 @@ use App\Http\Controllers\SmallLotController;
 use App\Http\Controllers\SupervisedSettlementController;
 use App\Http\Controllers\VerificationController;
 use App\Http\Controllers\ReviewController;
+use App\Http\Controllers\DisputeController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route(auth()->check() ? 'dashboard' : 'login'))->name('home');
@@ -129,4 +130,12 @@ Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): v
     Route::post('/admin/reviews/{review}/moderate', [ReviewController::class, 'moderate'])
         ->middleware('role:admin')
         ->name('reviews.moderate');
+});
+
+// F20: Order disputes
+Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): void {
+    Route::get('/disputes', [DisputeController::class, 'index'])->name('disputes.index');
+    Route::get('/disputes/{dispute}', [DisputeController::class, 'show'])->name('disputes.show');
+    Route::post('/disputes', [DisputeController::class, 'store'])->name('disputes.store');
+    Route::post('/disputes/{dispute}/updates', [DisputeController::class, 'addUpdate'])->name('disputes.update');
 });
