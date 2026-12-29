@@ -7,6 +7,7 @@ use App\Exceptions\DomainException;
 use App\Models\Order;
 use App\Support\Decimal;
 use App\Services\FinanceService;
+use App\Services\GovernanceService;
 use App\Services\OrderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -48,6 +49,9 @@ class OrderController extends Controller
         return view('orders.show', [
             'order' => $order,
             'approvedPaid' => $this->financeService->approvedPaidAmount($order->id),
+            'reviewableItems' => $order->items->filter(
+                fn ($item) => app(GovernanceService::class)->canReview($item->id, (int) auth()->id())
+            ),
             'balance' => $this->financeService->balance($order->id),
         ]);
     }
