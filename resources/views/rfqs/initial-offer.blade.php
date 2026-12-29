@@ -1,6 +1,9 @@
 <form method="POST" action="{{ route('rfqs.store') }}" class="mt-4 space-y-3 text-sm">
     @csrf
     <input type="hidden" name="listing_id" value="{{ $listing->id }}">
+    @isset($conversationId)
+        <input type="hidden" name="conversation_id" value="{{ $conversationId }}">
+    @endisset
     <div>
         <label for="rfq-requested_quantity" class="block font-medium text-slate-700">Requested Quantity (kg)</label>
         <input type="number" step="0.001" name="requested_quantity" id="rfq-requested_quantity" value="{{ old('requested_quantity', $listing->min_order_quantity) }}" required class="mt-1 w-full rounded border border-slate-300 px-3 py-1.5">

@@ -23,6 +23,12 @@
                 </p>
                 <p class="mt-1 text-sm">Status: <strong>{{ ucfirst($order->status->value) }}</strong></p>
             </div>
+            @if (in_array(auth()->id(), [$order->buyer_id, $order->supplier_id], true))
+                <form method="POST" action="{{ route('messages.start-order', $order) }}">
+                    @csrf
+                    <button class="rounded border border-slate-300 px-3 py-1.5 text-sm font-medium hover:bg-slate-50">Open Order Chat</button>
+                </form>
+            @endif
             @can('manageBuyer', $order)
                 <form method="POST" action="{{ route('orders.repeat', $order) }}">
                     @csrf

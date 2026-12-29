@@ -17,6 +17,10 @@ use Carbon\CarbonInterface;
 
 class FinanceService
 {
+    public function __construct(private readonly NotificationService $notificationService)
+    {
+    }
+
     public function recordCharge(int $orderId): LedgerEntry
     {
         $opKey = "charge:order:{$orderId}";
@@ -162,6 +166,18 @@ class FinanceService
             if (Decimal::isZero($remaining, Decimal::MONEY_SCALE)) {
                 break;
             }
+        }
+
+        if ($createdRefunds !== []) {
+            $this->notificationService->notifyUser(
+                $order->buyer_id,
+                "refund.updated:{$creditKey}:requested",
+                'order',
+                $order->id,
+                "Refund request(s) created for Order #{$order->id}.",
+                'refund.updated',
+                route('orders.show', $order->id)
+            );
         }
 
         return $createdRefunds;

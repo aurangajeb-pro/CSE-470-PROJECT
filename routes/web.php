@@ -2,6 +2,8 @@
 
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\MessageController;
+use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\QualityController;
 use App\Http\Controllers\QuotationController;
@@ -28,7 +30,9 @@ Route::get('/marketplace/small-lots', [SmallLotController::class, 'index'])->nam
 Route::get('/marketplace/small-lots/{listing}', [SmallLotController::class, 'show'])->name('small-lots.show');
 
 Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): void {
-    Route::view('/dashboard', 'dashboard')->name('dashboard');
+    Route::get('/dashboard', fn () => view('dashboard', [
+        'unreadNotificationsCount' => request()->user()->unreadNotifications()->count(),
+    ]))->name('dashboard');
 
     // F16: Quality classification and inspection history
     Route::get('/quality/batches/{batch}', [QualityController::class, 'show'])->name('quality.show');
@@ -89,4 +93,14 @@ Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): v
     Route::post('/orders/{order}/returns', [ReturnController::class, 'store'])->name('returns.store');
     Route::post('/returns/{returnRequest}/review', [ReturnController::class, 'review'])->name('returns.review');
     Route::post('/returns/{returnRequest}/receive', [ReturnController::class, 'receive'])->name('returns.receive');
+
+    Route::get('/messages', [MessageController::class, 'index'])->name('messages.index');
+    Route::get('/messages/{conversation}', [MessageController::class, 'show'])->name('messages.show');
+    Route::post('/messages/listing/{listing}', [MessageController::class, 'startForListing'])->name('messages.start-listing');
+    Route::post('/messages/order/{order}', [MessageController::class, 'startForOrder'])->name('messages.start-order');
+    Route::post('/messages/{conversation}', [MessageController::class, 'send'])->name('messages.send');
+
+    Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
+    Route::post('/notifications/{notification}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
+    Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
 });

@@ -23,6 +23,7 @@ class QuotationService
 {
     public function __construct(
         private readonly InventoryService $inventoryService,
+        private readonly NotificationService $notificationService,
     ) {
     }
 
@@ -106,12 +107,37 @@ class QuotationService
                 'status' => QuotationStatus::Pending,
             ]);
 
-            $conversation = Conversation::query()->create([
-                'buyer_id' => $buyer->id,
-                'supplier_id' => $listing->supplier_id,
-                'listing_id' => $listing->id,
-                'rfq_id' => $rfq->id,
-            ]);
+            if (isset($terms['conversation_id'])) {
+                $conversation = Conversation::query()
+                    ->where('buyer_id', $buyer->id)
+                    ->where('supplier_id', $listing->supplier_id)
+                    ->where('listing_id', $listing->id)
+                    ->whereNull('rfq_id')
+                    ->whereNull('order_id')
+                    ->lockForUpdate()
+                    ->find($terms['conversation_id']);
+                if ($conversation === null) {
+                    throw new DomainException('This conversation cannot be used to open an RFQ.');
+                }
+                $conversation->update(['rfq_id' => $rfq->id]);
+            } else {
+                $conversation = Conversation::query()->create([
+                    'buyer_id' => $buyer->id,
+                    'supplier_id' => $listing->supplier_id,
+                    'listing_id' => $listing->id,
+                    'rfq_id' => $rfq->id,
+                ]);
+            }
+
+            $this->notificationService->notifyUser(
+                $listing->supplier_id,
+                "rfq.created:{$rfq->id}",
+                'rfq',
+                $rfq->id,
+                "New RFQ #{$rfq->id} received from {$buyer->name} for {$quantity} kg.",
+                'rfq.created',
+                route('rfqs.show', $rfq->id)
+            );
 
             return [
                 'rfq' => $rfq,
@@ -215,6 +241,16 @@ class QuotationService
                 'status' => QuotationStatus::Pending,
             ]);
 
+            $this->notificationService->notifyUser(
+                $rfq->buyer_id === $actorId ? $rfq->supplier_id : $rfq->buyer_id,
+                "quotation.offered:{$quotation->id}",
+                'quotation',
+                $quotation->id,
+                "The other participant submitted revised quotation (Rev {$quotation->revision}) on RFQ #{$rfq->id}.",
+                'quotation.offered',
+                route('rfqs.show', $rfq->id)
+            );
+
             return $quotation;
         });
 
@@ -250,6 +286,16 @@ class QuotationService
                 'responded_at' => now(),
             ]);
 
+            $this->notificationService->notifyUser(
+                $quotation->offered_by_user_id,
+                "quotation.accepted:{$quotation->id}",
+                'quotation',
+                $quotation->id,
+                "The other participant accepted your quotation (Rev {$quotation->revision}) for RFQ #{$rfq->id}.",
+                'quotation.accepted',
+                route('rfqs.show', $rfq->id)
+            );
+
             return $quotation->fresh();
         });
 
@@ -276,6 +322,16 @@ class QuotationService
                 'status' => QuotationStatus::Rejected,
                 'responded_at' => now(),
             ]);
+
+            $this->notificationService->notifyUser(
+                $quotation->offered_by_user_id,
+                "quotation.rejected:{$quotation->id}",
+                'quotation',
+                $quotation->id,
+                "The other participant rejected quotation (Rev {$quotation->revision}) for RFQ #{$rfq->id}.",
+                'quotation.rejected',
+                route('rfqs.show', $rfq->id)
+            );
 
             return $quotation->fresh();
         });

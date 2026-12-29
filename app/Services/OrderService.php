@@ -14,6 +14,7 @@ use App\Enums\SaleUnit;
 use App\Enums\ShipmentStatus;
 use App\Exceptions\DomainException;
 use App\Models\Batch;
+use App\Models\Conversation;
 use App\Models\Listing;
 use App\Models\Order;
 use App\Models\OrderItem;
@@ -33,6 +34,7 @@ class OrderService
         private readonly InventoryService $inventoryService,
         private readonly FinanceService $financeService,
         private readonly QuotationService $quotationService,
+        private readonly NotificationService $notificationService,
     ) {
     }
 
@@ -145,6 +147,18 @@ class OrderService
 
             $quotation->update(['status' => QuotationStatus::Converted]);
             $rfq->update(['status' => RfqStatus::Converted]);
+
+            Conversation::query()->where('rfq_id', $rfq->id)->update(['order_id' => $order->id]);
+
+            $this->notificationService->notifyUser(
+                $supplier->id,
+                "order.created:{$order->id}",
+                'order',
+                $order->id,
+                "New B2B Order #{$order->id} confirmed by {$buyer->name} (Total {$total} BDT).",
+                'order.created',
+                route('orders.show', $order->id)
+            );
 
             return $order->fresh(['items', 'shipments']);
         });
@@ -285,6 +299,16 @@ class OrderService
 
             $this->financeService->recordCharge($order->id);
 
+            $this->notificationService->notifyUser(
+                $supplier->id,
+                "order.created:{$order->id}",
+                'order',
+                $order->id,
+                "New B2C Order #{$order->id} placed by {$buyer->name} (Total {$total} BDT).",
+                'order.created',
+                route('orders.show', $order->id)
+            );
+
             return $order->fresh(['items', 'shipments']);
         });
     }
@@ -401,6 +425,16 @@ class OrderService
                 'note' => $isSupplier ? 'Supplier started order processing' : 'Administrator recorded verified dispatch for a suspended participant.',
             ]);
 
+            $this->notificationService->notifyUser(
+                $order->buyer_id,
+                "order.status_changed:{$order->id}:processing",
+                'order',
+                $order->id,
+                "Order #{$order->id} is now being processed by the supplier.",
+                'order.status_changed',
+                route('orders.show', $order->id)
+            );
+
             return ['expired' => false, 'order' => $order->fresh()];
         });
 
@@ -504,6 +538,16 @@ class OrderService
                 'note' => 'Order completed after delivery was accounted for and the ledger balance reached zero.',
             ]);
 
+            $this->notificationService->notifyUser(
+                $order->supplier_id,
+                "order.status_changed:{$order->id}:completed",
+                'order',
+                $order->id,
+                "Order #{$order->id} has been marked completed.",
+                'order.status_changed',
+                route('orders.show', $order->id)
+            );
+
             return $order->fresh();
         });
     }
@@ -544,6 +588,16 @@ class OrderService
                 'status' => ReturnRequestStatus::Requested,
             ]);
 
+            $this->notificationService->notifyUser(
+                $order->supplier_id,
+                "order.status_changed:return_requested:{$returnRequest->id}",
+                'order',
+                $order->id,
+                "Buyer requested a full-order return for Order #{$order->id}.",
+                'order.status_changed',
+                route('orders.show', $order->id)
+            );
+
             return $returnRequest;
         });
     }
@@ -568,6 +622,16 @@ class OrderService
                 'reviewed_by_user_id' => $actorId,
                 'reviewed_at' => now(),
             ]);
+
+            $this->notificationService->notifyUser(
+                $order->buyer_id,
+                "order.status_changed:return_reviewed:{$returnRequest->id}:{$newStatus->value}",
+                'order',
+                $order->id,
+                "Your return request for Order #{$order->id} was {$newStatus->value}.",
+                'order.status_changed',
+                route('orders.show', $order->id)
+            );
 
             return $returnRequest->fresh();
         });
@@ -623,6 +687,16 @@ class OrderService
             ]);
 
             $this->financeService->creditAndRequestRefund($order->id, $returnRequest->id);
+
+            $this->notificationService->notifyUser(
+                $order->buyer_id,
+                "order.status_changed:{$order->id}:returned",
+                'order',
+                $order->id,
+                "Returned goods for Order #{$order->id} were received; full credit posted and any approved payments queued for refund.",
+                'order.status_changed',
+                route('orders.show', $order->id)
+            );
 
             return $returnRequest->fresh();
         });
@@ -859,6 +933,16 @@ class OrderService
                 ]);
             }
 
+            $this->notificationService->notifyUser(
+                $order->buyer_id,
+                "shipment.updated:{$shipment->id}:dispatched",
+                'shipment',
+                $shipment->id,
+                "Shipment #{$shipment->sequence_no} for Order #{$order->id} has been dispatched.",
+                'shipment.updated',
+                route('orders.show', $order->id)
+            );
+
             return ['expired' => false, 'shipment' => $shipment->fresh('items')];
         });
 
@@ -901,6 +985,16 @@ class OrderService
             }
 
             $shipment->update(['status' => ShipmentStatus::InTransit]);
+
+            $this->notificationService->notifyUser(
+                $order->buyer_id,
+                "shipment.updated:{$shipment->id}:in_transit",
+                'shipment',
+                $shipment->id,
+                "Shipment #{$shipment->sequence_no} for Order #{$order->id} is now in transit.",
+                'shipment.updated',
+                route('orders.show', $order->id)
+            );
 
             return $shipment->fresh();
         });
@@ -1007,13 +1101,25 @@ class OrderService
             if ($followUp) {
                 $note .= ' Administrator reason: '.trim($resolutionReason);
             }
-            OrderStatusHistory::query()->create([
+            $history = OrderStatusHistory::query()->create([
                 'order_id' => $order->id,
                 'previous_status' => $previousStatus,
                 'new_status' => $order->status,
                 'changed_by_user_id' => $actorId,
                 'note' => $note,
             ]);
+
+            foreach (array_diff([$order->buyer_id, $order->supplier_id], [$actorId]) as $recipient) {
+                $this->notificationService->notifyUser(
+                    $recipient,
+                    "shipment.updated:{$shipment->id}:receipt:{$history->id}",
+                    'shipment',
+                    $shipment->id,
+                    "Shipment #{$shipment->sequence_no} for Order #{$order->id}: {$outcome}.",
+                    'shipment.updated',
+                    route('orders.show', $order->id)
+                );
+            }
 
             return $shipment->fresh('items');
         });
@@ -1182,6 +1288,14 @@ class OrderService
                 'note' => "Permanent shortage settlement #{$settlement->id} approved for shipment #{$shipment->sequence_no}. Material credit BDT {$materialCredit}. Delivery credit BDT {$deliveryCredit}.".$legacyReceiptNote,
             ]);
 
+            foreach (array_unique([$order->buyer_id, $order->supplier_id]) as $recipient) {
+                $this->notificationService->notifyUser(
+                    $recipient, "shipment.updated:{$shipment->id}:shortage_settled", 'shipment', $shipment->id,
+                    "An administrator approved a permanent shortage settlement for Order #{$order->id}.",
+                    'shipment.updated', route('shipments.show', $order)
+                );
+            }
+
             return $settlement;
         });
     }
@@ -1252,6 +1366,25 @@ class OrderService
         ]);
 
         $this->financeService->creditAndRequestRefund($order->id);
+
+        $this->notificationService->notifyUser(
+            $order->buyer_id,
+            "order.status_changed:{$order->id}:cancelled:buyer",
+            'order',
+            $order->id,
+            "Order #{$order->id} was cancelled. {$reason}",
+            'order.status_changed',
+            route('orders.show', $order->id)
+        );
+        $this->notificationService->notifyUser(
+            $order->supplier_id,
+            "order.status_changed:{$order->id}:cancelled:supplier",
+            'order',
+            $order->id,
+            "Order #{$order->id} was cancelled and reserved stock was released. {$reason}",
+            'order.status_changed',
+            route('orders.show', $order->id)
+        );
     }
 
     private function partySnapshot(User $user): array

@@ -17,6 +17,7 @@ class StoreRfqRequest extends FormRequest
     {
         return [
             'listing_id' => ['required', 'integer', 'exists:listings,id'],
+            'conversation_id' => ['nullable', 'integer'],
             'requested_quantity' => ['required', 'numeric', 'regex:/^-?[0-9]{1,11}(?:\.[0-9]{1,3})?$/D', 'gt:0'],
             'proposed_unit_price_bdt' => ['required', 'numeric', 'regex:/^-?[0-9]{1,12}(?:\.[0-9]{1,2})?$/D', 'gt:0'],
             'delivery_charge_bdt' => ['nullable', 'numeric', 'regex:/^-?[0-9]{1,12}(?:\.[0-9]{1,2})?$/D', 'min:0'],

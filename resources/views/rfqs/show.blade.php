@@ -14,6 +14,11 @@
                 </p>
             </div>
             <div class="flex gap-2">
+                @if ($rfq->conversation)
+                    @can('view', $rfq->conversation)
+                        <a href="{{ route('messages.show', $rfq->conversation) }}" class="rounded border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-50">Open RFQ Chat</a>
+                    @endcan
+                @endif
                 @if ($rfq->status === \App\Enums\RfqStatus::Open && auth()->user()->can('cancel', $rfq))
                     <form method="POST" action="{{ route('rfqs.cancel', $rfq->id) }}">
                         @csrf

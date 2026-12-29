@@ -82,7 +82,10 @@ class RfqController extends Controller
                 $data
             );
 
-            return redirect()->route('rfqs.show', $result['rfq']->id)->with('success', "RFQ #{$result['rfq']->id} and its initial offer were recorded in the conversation.");
+            return redirect()->route(
+                isset($data['conversation_id']) ? 'messages.show' : 'rfqs.show',
+                isset($data['conversation_id']) ? $result['conversation']->id : $result['rfq']->id
+            )->with('success', "RFQ #{$result['rfq']->id} and its initial offer were recorded in the conversation.");
         } catch (DomainException $e) {
             return back()->withErrors(['domain' => $e->getMessage()])->withInput();
         }

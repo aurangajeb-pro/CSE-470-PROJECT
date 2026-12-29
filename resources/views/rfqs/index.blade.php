@@ -25,6 +25,10 @@
                     <button type="submit" class="rounded border border-slate-300 px-3 py-1.5 font-medium hover:bg-slate-50">Use listing</button>
                 </form>
                 @if ($listing)
+                <form method="POST" action="{{ route('messages.start-listing', $listing) }}" class="mt-3">
+                    @csrf
+                    <button class="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50">Message Supplier</button>
+                </form>
                     @include('rfqs.initial-offer')
                 @endif
             @endif
