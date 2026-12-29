@@ -62,4 +62,9 @@ class OrderItem extends Model
     {
         return $this->hasMany(ShipmentItem::class, 'order_item_id');
     }
+
+    public function reviews(): HasMany
+    {
+        return $this->hasMany(Review::class, 'order_item_id');
+    }
 }

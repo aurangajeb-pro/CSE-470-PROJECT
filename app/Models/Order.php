@@ -120,6 +120,11 @@ class Order extends Model
         return $this->hasMany(LedgerEntry::class, 'order_id')->orderBy('created_at')->orderBy('id');
     }
 
+    public function disputes(): HasMany
+    {
+        return $this->hasMany(Dispute::class, 'order_id')->orderByDesc('created_at');
+    }
+
     /**
      * Derived delivery state: pending, partially_dispatched, dispatched, partially_delivered, delivered.
      */

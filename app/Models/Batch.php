@@ -46,7 +46,12 @@ class Batch extends Model
 
     public function qualityInspections(): HasMany
     {
-        return $this->hasMany(QualityInspection::class, 'batch_id')->orderByDesc('id');
+        return $this->hasMany(QualityInspection::class, 'batch_id')->orderByDesc('created_at')->orderByDesc('id');
+    }
+
+    public function stockMovements(): HasMany
+    {
+        return $this->hasMany(StockMovement::class, 'batch_id')->orderByDesc('created_at')->orderByDesc('id');
     }
 
     public function latestQualityInspection(): HasOne

@@ -2,6 +2,7 @@
 
 namespace App\Services;
 
+use App\Enums\Channel;
 use App\Enums\RecordStatus;
 use App\Enums\ReservationStatus;
 use App\Enums\SaleUnit;
@@ -14,6 +15,7 @@ use App\Models\Reservation;
 use App\Models\ShipmentItem;
 use App\Models\StockMovement;
 use App\Support\Decimal;
+use Illuminate\Support\Facades\DB;
 
 class InventoryService
 {
@@ -25,6 +27,293 @@ class InventoryService
         $listing = Listing::query()->lockForUpdate()->findOrFail($listingId);
 
         return [$batch, $listing];
+    }
+
+    public function availableQuantity(int $listingId): array
+    {
+        $listing = Listing::query()->with('batch')->findOrFail($listingId);
+        $availableKg = $listing->availableKg();
+        $availableSaleQty = $listing->availableSaleQuantity();
+
+        return [
+            'listing_id' => $listing->id,
+            'channel' => $listing->channel->value,
+            'sale_unit' => $listing->sale_unit->value,
+            'kg_per_bundle' => $listing->kg_per_bundle,
+            'available_quantity' => $availableSaleQty,
+            'available_kg' => $availableKg,
+            'status' => $listing->status->value,
+        ];
+    }
+
+    public function createBatch(int $supplierId, array $data): Batch
+    {
+        return DB::transaction(function () use ($supplierId, $data) {
+            $onHand = Decimal::qty($data['on_hand_kg']);
+            $cost = Decimal::money($data['cost_per_kg_bdt']);
+
+            if (Decimal::comp($onHand, '0', Decimal::QTY_SCALE) < 0) {
+                throw new DomainException('Initial on-hand quantity cannot be negative.');
+            }
+            if (Decimal::comp($cost, '0', Decimal::MONEY_SCALE) < 0) {
+                throw new DomainException('Cost per kg cannot be negative.');
+            }
+
+            $batch = Batch::query()->create([
+                'supplier_id' => $supplierId,
+                'material_type' => $data['material_type'],
+                'composition' => $data['composition'],
+                'color' => $data['color'],
+                'condition' => $data['condition'],
+                'cost_per_kg_bdt' => $cost,
+                'on_hand_kg' => $onHand,
+                'status' => RecordStatus::Active,
+            ]);
+
+            if (Decimal::isPositive($onHand, Decimal::QTY_SCALE)) {
+                StockMovement::query()->create([
+                    'batch_id' => $batch->id,
+                    'actor_id' => $supplierId,
+                    'type' => StockMovementType::AdjustIn,
+                    'quantity_kg' => $onHand,
+                    'operation_key' => "batch_init:{$batch->id}",
+                    'reason' => 'Initial batch physical stock recorded',
+                ]);
+            }
+
+            return $batch;
+        });
+    }
+
+    public function adjustBatchStock(int $batchId, int $actorId, string $direction, string $quantityKg, string $reason): Batch
+    {
+        return DB::transaction(function () use ($batchId, $actorId, $direction, $quantityKg, $reason) {
+            /** @var Batch $batch */
+            $batch = Batch::query()->lockForUpdate()->findOrFail($batchId);
+            if ($batch->supplier_id !== $actorId) {
+                throw new DomainException('Only the batch owner can adjust batch stock.');
+            }
+
+            $qty = Decimal::qty($quantityKg);
+            if (! Decimal::isPositive($qty, Decimal::QTY_SCALE)) {
+                throw new DomainException('Adjustment quantity must be positive.');
+            }
+
+            $allocatedSum = $this->lockedBatchAllocatedKg($batch->id);
+
+            if ($direction === StockMovementType::AdjustIn->value) {
+                $newOnHand = Decimal::add($batch->on_hand_kg, $qty, Decimal::QTY_SCALE);
+                $type = StockMovementType::AdjustIn;
+            } elseif ($direction === StockMovementType::AdjustOut->value) {
+                $newOnHand = Decimal::sub($batch->on_hand_kg, $qty, Decimal::QTY_SCALE);
+                if (Decimal::comp($newOnHand, $allocatedSum, Decimal::QTY_SCALE) < 0) {
+                    throw new DomainException('Cannot reduce physical batch stock below total allocated listing quantities.');
+                }
+                $type = StockMovementType::AdjustOut;
+            } else {
+                throw new DomainException('Invalid stock adjustment type.');
+            }
+
+            $batch->update(['on_hand_kg' => $newOnHand]);
+
+            StockMovement::query()->create([
+                'batch_id' => $batch->id,
+                'actor_id' => $actorId,
+                'type' => $type,
+                'quantity_kg' => $qty,
+                'operation_key' => 'batch_adjust:'.$batch->id.':'.uniqid('', true),
+                'reason' => $reason,
+            ]);
+
+            return $batch->fresh();
+        });
+    }
+
+    public function archiveBatch(int $batchId, int $actorId): Batch
+    {
+        return DB::transaction(function () use ($batchId, $actorId) {
+            /** @var Batch $batch */
+            $batch = Batch::query()->lockForUpdate()->findOrFail($batchId);
+            if ($batch->supplier_id !== $actorId) {
+                throw new DomainException('Only the batch owner can archive this batch.');
+            }
+
+            $activeListings = Listing::query()
+                ->where('batch_id', $batch->id)
+                ->where('status', RecordStatus::Active->value)
+                ->exists();
+
+            if ($activeListings) {
+                throw new DomainException('Archive active listings for this batch before archiving the batch.');
+            }
+
+            $batch->update(['status' => RecordStatus::Archived]);
+
+            return $batch->fresh();
+        });
+    }
+
+    public function createListing(int $batchId, int $supplierId, array $data): Listing
+    {
+        return DB::transaction(function () use ($batchId, $supplierId, $data) {
+            /** @var Batch $batch */
+            $batch = Batch::query()->lockForUpdate()->findOrFail($batchId);
+            if ($batch->supplier_id !== $supplierId) {
+                throw new DomainException('You can only create listings from your own batches.');
+            }
+            if ($batch->status !== RecordStatus::Active) {
+                throw new DomainException('Cannot allocate stock from an archived batch.');
+            }
+
+            $channel = Channel::from($data['channel']);
+            $saleUnit = SaleUnit::from($data['sale_unit']);
+
+            if ($channel === Channel::B2b && $saleUnit !== SaleUnit::Kg) {
+                throw new DomainException('B2B wholesale listings must use kg as the sale unit.');
+            }
+
+            $kgPerBundle = null;
+            if ($saleUnit === SaleUnit::Bundle) {
+                $kgPerBundle = Decimal::qty($data['kg_per_bundle'] ?? '0');
+                if (! Decimal::isPositive($kgPerBundle, Decimal::QTY_SCALE)) {
+                    throw new DomainException('Bundle listings require a positive kg per bundle conversion.');
+                }
+            }
+
+            $unitPrice = Decimal::money($data['unit_price_bdt']);
+            $minOrder = Decimal::qty($data['min_order_quantity']);
+            $allocatedKg = Decimal::qty($data['allocated_kg']);
+
+            if (! Decimal::isPositive($unitPrice, Decimal::MONEY_SCALE) || ! Decimal::isPositive($minOrder, Decimal::QTY_SCALE)) {
+                throw new DomainException('Unit price and minimum order quantity must be positive.');
+            }
+
+            if ($saleUnit === SaleUnit::Bundle && ! Decimal::isWholeNumber($data['min_order_quantity'])) {
+                throw new DomainException('Minimum order quantity for bundle listings must be a whole number.');
+            }
+
+            if (! Decimal::isPositive($allocatedKg, Decimal::QTY_SCALE)) {
+                throw new DomainException('Allocated quantity must be positive.');
+            }
+
+            $currentAllocated = $this->lockedBatchAllocatedKg($batch->id);
+            $unallocated = Decimal::sub($batch->on_hand_kg, $currentAllocated, Decimal::QTY_SCALE);
+
+            if (Decimal::comp($allocatedKg, $unallocated, Decimal::QTY_SCALE) > 0) {
+                throw new DomainException("Requested allocation ({$allocatedKg} kg) exceeds batch unallocated stock ({$unallocated} kg).");
+            }
+
+            $listing = Listing::query()->create([
+                'batch_id' => $batch->id,
+                'supplier_id' => $supplierId,
+                'channel' => $channel,
+                'sale_unit' => $saleUnit,
+                'kg_per_bundle' => $kgPerBundle,
+                'unit_price_bdt' => $unitPrice,
+                'min_order_quantity' => $minOrder,
+                'allocated_kg' => $allocatedKg,
+                'reserved_kg' => '0.000',
+                'status' => RecordStatus::Active,
+            ]);
+
+            StockMovement::query()->create([
+                'batch_id' => $batch->id,
+                'listing_id' => $listing->id,
+                'actor_id' => $supplierId,
+                'type' => StockMovementType::Allocate,
+                'quantity_kg' => $allocatedKg,
+                'operation_key' => "listing_create_allocate:{$listing->id}",
+                'reason' => 'Initial allocation to listing',
+            ]);
+
+            return $listing;
+        });
+    }
+
+    public function adjustListingAllocation(int $listingId, int $actorId, string $deltaKg, string $reason): Listing
+    {
+        return DB::transaction(function () use ($listingId, $actorId, $deltaKg, $reason) {
+            [$batch, $listing] = $this->lockListingStock($listingId);
+
+            if ($listing->supplier_id !== $actorId) {
+                throw new DomainException('Only the listing supplier can adjust allocations.');
+            }
+            if ($listing->status !== RecordStatus::Active) {
+                throw new DomainException('Cannot allocate to an archived listing.');
+            }
+
+            $delta = Decimal::qty($deltaKg);
+            if (Decimal::isZero($delta, Decimal::QTY_SCALE)) {
+                throw new DomainException('Allocation change cannot be zero.');
+            }
+
+            if (Decimal::isPositive($delta, Decimal::QTY_SCALE)) {
+                $currentAllocated = $this->lockedBatchAllocatedKg($batch->id);
+                $unallocated = Decimal::sub($batch->on_hand_kg, $currentAllocated, Decimal::QTY_SCALE);
+                if (Decimal::comp($delta, $unallocated, Decimal::QTY_SCALE) > 0) {
+                    throw new DomainException('Allocation increase exceeds unallocated batch stock.');
+                }
+                $newAllocated = Decimal::add($listing->allocated_kg, $delta, Decimal::QTY_SCALE);
+                $type = StockMovementType::Allocate;
+                $moveQty = $delta;
+            } else {
+                $absDelta = ltrim($delta, '-');
+                $newAllocated = Decimal::sub($listing->allocated_kg, $absDelta, Decimal::QTY_SCALE);
+                if (Decimal::comp($newAllocated, $listing->reserved_kg, Decimal::QTY_SCALE) < 0) {
+                    throw new DomainException('Cannot deallocate below currently reserved quantity.');
+                }
+                $type = StockMovementType::Deallocate;
+                $moveQty = $absDelta;
+            }
+
+            $listing->update(['allocated_kg' => $newAllocated]);
+
+            StockMovement::query()->create([
+                'batch_id' => $batch->id,
+                'listing_id' => $listing->id,
+                'actor_id' => $actorId,
+                'type' => $type,
+                'quantity_kg' => $moveQty,
+                'operation_key' => 'listing_alloc:'.$listing->id.':'.uniqid('', true),
+                'reason' => $reason,
+            ]);
+
+            return $listing->fresh();
+        });
+    }
+
+    public function archiveListing(int $listingId, int $actorId): Listing
+    {
+        return DB::transaction(function () use ($listingId, $actorId) {
+            [$batch, $listing] = $this->lockListingStock($listingId);
+
+            if ($listing->supplier_id !== $actorId) {
+                throw new DomainException('Only the listing owner can archive this listing.');
+            }
+            if ($listing->status === RecordStatus::Archived) {
+                return $listing;
+            }
+
+            $unreservedKg = Decimal::sub($listing->allocated_kg, $listing->reserved_kg, Decimal::QTY_SCALE);
+            $listing->update([
+                'allocated_kg' => $listing->reserved_kg,
+                'status' => RecordStatus::Archived,
+            ]);
+
+            if (Decimal::isPositive($unreservedKg, Decimal::QTY_SCALE)) {
+                StockMovement::query()->create([
+                    'batch_id' => $batch->id,
+                    'listing_id' => $listing->id,
+                    'actor_id' => $actorId,
+                    'type' => StockMovementType::Deallocate,
+                    'quantity_kg' => $unreservedKg,
+                    'operation_key' => "listing_archive_deallocate:{$listing->id}",
+                    'reason' => 'Released unreserved allocation on listing archive',
+                ]);
+            }
+
+            return $listing->fresh();
+        });
     }
 
     public function reserve(int $orderItemId, ?int $actorId = null): Reservation
@@ -318,5 +607,16 @@ class InventoryService
             'operation_key' => $opKey,
             'reason' => "Physical stock restored from received return request #{$returnRequestId}",
         ]);
+    }
+
+    private function lockedBatchAllocatedKg(int $batchId): string
+    {
+        $listings = Listing::query()->where('batch_id', $batchId)->orderBy('id')->lockForUpdate()->get();
+        $sum = '0.000';
+        foreach ($listings as $listing) {
+            $sum = Decimal::add($sum, $listing->allocated_kg, Decimal::QTY_SCALE);
+        }
+
+        return $sum;
     }
 }

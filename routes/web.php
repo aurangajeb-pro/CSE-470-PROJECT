@@ -1,15 +1,22 @@
 <?php
 
+use App\Http\Controllers\AccountController;
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\BatchController;
+use App\Http\Controllers\CatalogController;
 use App\Http\Controllers\DashboardController;
+use App\Http\Controllers\InventoryController;
 use App\Http\Controllers\InvoiceController;
 use App\Http\Controllers\LedgerController;
+use App\Http\Controllers\ListingController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
 use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\PricingController;
 use App\Http\Controllers\ReceiptController;
 use App\Http\Controllers\RefundController;
+use App\Http\Controllers\ReportController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\QualityController;
 use App\Http\Controllers\QuotationController;
@@ -19,27 +26,60 @@ use App\Http\Controllers\ShipmentController;
 use App\Http\Controllers\SmallLotController;
 use App\Http\Controllers\SupervisedSettlementController;
 use App\Http\Controllers\VerificationController;
+use App\Http\Controllers\WholesaleController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\DisputeController;
 use App\Http\Controllers\RecirculationController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', fn () => redirect()->route(auth()->check() ? 'dashboard' : 'login'))->name('home');
+Route::get('/', fn () => redirect()->route('catalog.index'))->name('home');
+
+// Public / Catalog & Marketplace browsing (F01, F02, F03)
+Route::get('/catalog', [CatalogController::class, 'index'])->name('catalog.index');
+Route::get('/marketplace/wholesale', [WholesaleController::class, 'index'])->name('wholesale.index');
+Route::get('/marketplace/wholesale/{listing}', [WholesaleController::class, 'show'])->name('wholesale.show');
+Route::get('/marketplace/small-lots', [SmallLotController::class, 'index'])->name('small-lots.index');
+Route::get('/marketplace/small-lots/{listing}', [SmallLotController::class, 'show'])->name('small-lots.show');
 
 Route::middleware('guest')->group(function (): void {
     Route::get('/login', [AuthController::class, 'showLogin'])->name('login');
     Route::post('/login', [AuthController::class, 'login'])->middleware('throttle:10,1')->name('login.submit');
     Route::get('/register', [AuthController::class, 'showRegister'])->name('register');
     Route::post('/register', [AuthController::class, 'register'])->middleware('throttle:5,1')->name('register.submit');
+    Route::get('/forgot-password', [AccountController::class, 'forgot'])->name('password.request');
+    Route::post('/forgot-password', [AccountController::class, 'sendReset'])->middleware('throttle:5,1')->name('password.email');
+    Route::get('/reset-password/{token}', [AccountController::class, 'resetForm'])->name('password.reset');
+    Route::post('/reset-password', [AccountController::class, 'reset'])->middleware('throttle:5,1')->name('password.update');
 });
 
 Route::post('/logout', [AuthController::class, 'logout'])->middleware('auth')->name('logout');
 
-Route::get('/marketplace/small-lots', [SmallLotController::class, 'index'])->name('small-lots.index');
-Route::get('/marketplace/small-lots/{listing}', [SmallLotController::class, 'show'])->name('small-lots.show');
-
 Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): void {
+    Route::get('/account', [AccountController::class, 'profile'])->name('profile.show');
+    Route::post('/account', [AccountController::class, 'update'])->name('profile.update');
+    Route::post('/account/password', [AccountController::class, 'changePassword'])->middleware('throttle:5,1')->name('profile.password');
     Route::get('/dashboard', [DashboardController::class, 'index'])->name('dashboard');
+
+    // F04 & F09: Supplier batches, listings, inventory
+    Route::middleware('role:supplier')->group(function (): void {
+        Route::get('/supplier/batches', [BatchController::class, 'index'])->name('supplier.batches.index');
+        Route::post('/supplier/batches', [BatchController::class, 'store'])->name('supplier.batches.store');
+        Route::post('/supplier/batches/{batch}/adjust', [BatchController::class, 'adjustStock'])->name('supplier.batches.adjust');
+        Route::post('/supplier/batches/{batch}/archive', [BatchController::class, 'archive'])->name('supplier.batches.archive');
+
+        Route::post('/supplier/listings', [ListingController::class, 'store'])->name('supplier.listings.store');
+        Route::post('/supplier/listings/{listing}/allocation', [ListingController::class, 'adjustAllocation'])->name('supplier.listings.adjust');
+        Route::post('/supplier/listings/{listing}/price', [ListingController::class, 'reprice'])->name('supplier.listings.reprice');
+        Route::post('/supplier/listings/{listing}/archive', [ListingController::class, 'archive'])->name('supplier.listings.archive');
+
+        Route::get('/inventory', [InventoryController::class, 'index'])->name('inventory.index');
+    });
+
+    // F05 & F12: Pricing trends & sales reports
+    Route::get('/pricing', [PricingController::class, 'index'])->name('pricing.index');
+    Route::get('/reports/sales', [ReportController::class, 'sales'])
+        ->middleware('role:supplier,admin')
+        ->name('reports.sales');
 
     // F16: Quality classification and inspection history
     Route::get('/quality/batches/{batch}', [QualityController::class, 'show'])->name('quality.show');
