@@ -14,12 +14,14 @@ use App\Models\OrderItem;
 use App\Models\QualityInspection;
 use App\Models\Review;
 use App\Models\User;
+use App\Support\Decimal;
 use Illuminate\Support\Facades\DB;
 
 class GovernanceService
 {
     public function __construct(
         private readonly NotificationService $notificationService,
+        private readonly FinanceService $financeService,
     ) {
     }
 
@@ -217,5 +219,77 @@ class GovernanceService
 
             return $dispute->fresh(['updates']);
         });
+    }
+
+    /**
+     * F14: Operational exceptions monitoring (overdue advance orders, unpaid delivered orders,
+     * incomplete shipment receipts, open disputes, pending refunds).
+     */
+    public function operationalExceptions(): array
+    {
+        $overdueAdvanceOrders = Order::query()
+            ->where('status', OrderStatus::Confirmed->value)
+            ->whereNotNull('advance_due_at')
+            ->where('advance_due_at', '<=', now())
+            ->with(['buyer', 'supplier'])
+            ->get()
+            ->filter(fn (Order $order) => Decimal::comp(
+                $this->financeService->approvedPaidAmount($order->id, $order->advance_due_at),
+                $order->advance_amount_bdt,
+                Decimal::MONEY_SCALE,
+            ) < 0);
+
+        $deliveredOrders = Order::query()
+            ->whereIn('status', [OrderStatus::Shipped->value, OrderStatus::Delivered->value])
+            ->with(['shipments.items', 'shipments.shortageSettlement', 'buyer', 'supplier'])
+            ->get()->filter(fn (Order $order) => $order->allShipmentsAccountedFor());
+
+        $unpaidDelivered = [];
+        $incompleteReceipts = Order::query()
+            ->whereIn('status', [OrderStatus::Processing->value, OrderStatus::Shipped->value, OrderStatus::Delivered->value])
+            ->whereHas('shipments', fn ($query) => $query->where(fn ($receipts) => $receipts
+                ->whereNotNull('receipt_recorded_at')->orWhereNotNull('delivered_at')))
+            ->get()
+            ->filter(fn (Order $order) => $order->hasIncompleteReceipt());
+
+        foreach ($deliveredOrders as $order) {
+            $balance = $this->financeService->balance($order->id);
+            if (Decimal::isPositive($balance, Decimal::MONEY_SCALE)) {
+                $unpaidDelivered[] = [
+                    'order' => $order,
+                    'balance_bdt' => $balance,
+                ];
+            }
+        }
+
+        $openDisputes = Dispute::query()
+            ->whereIn('status', [DisputeStatus::Open->value, DisputeStatus::UnderReview->value])
+            ->with(['order', 'openedBy'])
+            ->orderBy('created_at')
+            ->get();
+
+        $pendingRefunds = \App\Models\Refund::query()
+            ->where('status', 'pending')
+            ->with(['order', 'payment'])
+            ->orderBy('created_at')
+            ->get();
+        $refundsOwed = Order::query()
+            ->whereHas('refunds', fn ($refunds) => $refunds->where('status', 'rejected'))
+            ->get()
+            ->filter(fn (Order $order) => $this->financeService->derivedPaymentState($order) === 'refund_due');
+
+        return [
+            'suspended_participant_orders' => Order::query()
+                ->whereIn('status', ['confirmed', 'processing', 'shipped', 'delivered'])
+                ->where(fn ($query) => $query->whereHas('buyer', fn ($buyer) => $buyer->where('status', 'suspended'))
+                    ->orWhereHas('supplier', fn ($supplier) => $supplier->where('status', 'suspended')))
+                ->orderBy('id')->get(),
+            'overdue_advance_orders' => $overdueAdvanceOrders,
+            'unpaid_delivered_orders' => $unpaidDelivered,
+            'incomplete_receipt_orders' => $incompleteReceipts,
+            'open_disputes' => $openDisputes,
+            'pending_refunds' => $pendingRefunds,
+            'refunds_owed' => $refundsOwed,
+        ];
     }
 }
