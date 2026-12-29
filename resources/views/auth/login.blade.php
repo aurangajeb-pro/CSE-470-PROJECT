@@ -3,30 +3,34 @@
 @section('title', 'Log In')
 
 @section('content')
-<p class="mb-3"></p>
-<div class="mx-auto max-w-md rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-    <h1 class="text-xl font-bold text-slate-900">Sign in to JhutLedgerBD</h1>
-    <p class="mt-1 text-sm text-slate-600">Session-based marketplace and business ledger access.</p>
+<div class="panel mx-auto grid max-w-4xl overflow-hidden md:grid-cols-2">
+    <div class="grid min-h-28 grid-cols-3 md:min-h-full" aria-hidden="true">
+        <x-swatch color="indigo" class="row-span-2" /><x-swatch color="cream" /><x-swatch color="red" />
+        <x-swatch color="green" class="col-span-2" /><x-swatch color="yellow" class="col-span-2" /><x-swatch color="black" />
+    </div>
+    <div class="p-6 sm:p-10">
+        <h1 class="text-3xl font-bold text-slate-900">Sign in to JhutLedgerBD</h1>
+        <p class="mt-2 text-sm text-slate-600">Buy and sell garment offcuts, and keep every order and payment in one ledger.</p>
 
-    <form method="POST" action="{{ route('login.submit') }}" class="mt-5 space-y-4">
-        @csrf
-        <div>
-            <label for="email" class="block text-sm font-medium text-slate-700">Email</label>
-            <input id="email" name="email" type="email" value="{{ old('email') }}" required autofocus
-                class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
-        </div>
-        <div>
-            <label for="password" class="block text-sm font-medium text-slate-700">Password</label>
-            <input id="password" name="password" type="password" required
-                class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
-        </div>
-        <button type="submit" class="w-full rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">
-            Sign in
-        </button>
-    </form>
+        <form method="POST" action="{{ route('login.submit') }}" class="mt-6 space-y-4">
+            @csrf
+            <div class="field">
+                <label for="email">Email</label>
+                <input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="email" required autofocus>
+            </div>
+            <div class="field">
+                <label for="password">Password</label>
+                <input id="password" name="password" type="password" autocomplete="current-password" required>
+            </div>
+            <button type="submit" class="btn w-full">Sign in</button>
+        </form>
 
-    <p class="mt-4 text-center text-sm text-slate-600">
-        Need an account? <a href="{{ route('register') }}" class="font-medium text-emerald-700 hover:underline">Register here</a>
-    </p>
+        <div class="mt-5 flex flex-wrap justify-between gap-2 text-sm">
+            <p>New here? <a href="{{ route('register') }}">Create an account</a></p>
+            @if (Route::has('password.request'))
+                <a href="{{ route('password.request') }}">Forgot your password?</a>
+            @endif
+        </div>
+    </div>
 </div>
 @endsection

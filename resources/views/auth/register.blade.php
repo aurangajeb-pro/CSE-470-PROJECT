@@ -3,66 +3,41 @@
 @section('title', 'Register')
 
 @section('content')
-<div class="mx-auto max-w-lg rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
-    <h1 class="text-xl font-bold text-slate-900">Create JhutLedgerBD Account</h1>
-    <p class="mt-1 text-sm text-slate-600">Select one or more marketplace roles. Administrator accounts cannot be self-assigned.</p>
+<div class="panel mx-auto max-w-3xl p-6 sm:p-10">
+    <h1 class="text-3xl font-bold text-slate-900">Create your account</h1>
+    <p class="mt-2 text-sm text-slate-600">Choose every role that fits you. Administrator accounts cannot be self-assigned.</p>
 
-    <form method="POST" action="{{ route('register.submit') }}" class="mt-5 space-y-4">
+    <form method="POST" action="{{ route('register.submit') }}" class="mt-7 space-y-7">
         @csrf
-        <div>
-            <label for="name" class="block text-sm font-medium text-slate-700">Full Name</label>
-            <input id="name" name="name" type="text" value="{{ old('name') }}" required
-                class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
-        </div>
-        <div>
-            <label for="email" class="block text-sm font-medium text-slate-700">Email</label>
-            <input id="email" name="email" type="email" value="{{ old('email') }}" required
-                class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
-        </div>
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            <div>
-                <label for="password" class="block text-sm font-medium text-slate-700">Password (min 8 chars)</label>
-                <input id="password" name="password" type="password" required
-                    class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
-            </div>
-            <div>
-                <label for="password_confirmation" class="block text-sm font-medium text-slate-700">Confirm Password</label>
-                <input id="password_confirmation" name="password_confirmation" type="password" required
-                    class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
-            </div>
-        </div>
-        <div class="grid grid-cols-1 gap-4 sm:grid-cols-3">
-            <div>
-                <label for="phone" class="block text-sm font-medium text-slate-700">Phone</label>
-                <input id="phone" name="phone" type="text" value="{{ old('phone') }}"
-                    class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
-            </div>
-            <div>
-                <label for="business_name" class="block text-sm font-medium text-slate-700">Business Name</label>
-                <input id="business_name" name="business_name" type="text" value="{{ old('business_name') }}"
-                    class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
-            </div>
-            <div>
-                <label for="location" class="block text-sm font-medium text-slate-700">Location</label>
-                <input id="location" name="location" type="text" value="{{ old('location') }}"
-                    class="mt-1 w-full rounded-md border border-slate-300 px-3 py-2 text-sm">
-            </div>
-        </div>
-        <div>
-            <span class="block text-sm font-medium text-slate-700">Account Roles</span>
-            <div class="mt-2 flex flex-wrap gap-4 text-sm">
-                @foreach (['supplier' => 'Supplier / Collector', 'bulk_buyer' => 'Bulk Buyer / Recycler', 'small_lot_buyer' => 'Small-Lot Buyer / Maker'] as $val => $label)
-                    <label class="inline-flex items-center gap-2">
-                        <input type="checkbox" name="roles[]" value="{{ $val }}"
-                            @checked(in_array($val, old('roles', []), true))>
-                        <span>{{ $label }}</span>
+        <fieldset>
+            <legend class="font-semibold">I want to</legend>
+            <div class="mt-2 grid gap-3 sm:grid-cols-3">
+                @foreach (['supplier' => ['Sell jhut', 'Supplier / Collector'], 'bulk_buyer' => ['Buy in bulk', 'Bulk Buyer / Recycler'], 'small_lot_buyer' => ['Buy small lots', 'Small-Lot Buyer / Maker']] as $val => [$action, $label])
+                    <label class="flex cursor-pointer items-start gap-3 rounded-lg border border-slate-300 p-4 hover:border-emerald-700 has-checked:border-emerald-700 has-checked:bg-emerald-50">
+                        <input type="checkbox" name="roles[]" value="{{ $val }}" class="mt-0.5" @checked(in_array($val, old('roles', []), true))>
+                        <span><span class="block font-semibold">{{ $action }}</span><span class="block text-xs text-slate-600">{{ $label }}</span></span>
                     </label>
                 @endforeach
             </div>
-        </div>
-        <button type="submit" class="w-full rounded-md bg-emerald-700 px-4 py-2 text-sm font-semibold text-white hover:bg-emerald-800">
-            Create Account
-        </button>
+        </fieldset>
+
+        <fieldset class="grid gap-4 sm:grid-cols-2">
+            <legend class="mb-2 font-semibold">Sign-in details</legend>
+            <div class="field"><label for="name">Full name</label><input id="name" name="name" type="text" value="{{ old('name') }}" autocomplete="name" required></div>
+            <div class="field"><label for="email">Email</label><input id="email" name="email" type="email" value="{{ old('email') }}" autocomplete="email" required></div>
+            <div class="field"><label for="password">Password (at least 8 characters)</label><input id="password" name="password" type="password" autocomplete="new-password" required></div>
+            <div class="field"><label for="password_confirmation">Confirm password</label><input id="password_confirmation" name="password_confirmation" type="password" autocomplete="new-password" required></div>
+        </fieldset>
+
+        <fieldset class="grid gap-4 sm:grid-cols-3">
+            <legend class="mb-2 font-semibold">Contact (optional)</legend>
+            <div class="field"><label for="phone">Phone</label><input id="phone" name="phone" type="text" value="{{ old('phone') }}" autocomplete="tel"></div>
+            <div class="field"><label for="business_name">Business name</label><input id="business_name" name="business_name" type="text" value="{{ old('business_name') }}" autocomplete="organization"></div>
+            <div class="field"><label for="location">Location</label><input id="location" name="location" type="text" value="{{ old('location') }}"></div>
+        </fieldset>
+
+        <button type="submit" class="btn w-full">Create account</button>
     </form>
+    <p class="mt-5 text-center text-sm">Already registered? <a href="{{ route('login') }}">Sign in</a></p>
 </div>
 @endsection
