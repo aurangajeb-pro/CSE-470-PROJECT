@@ -2,8 +2,13 @@
 
 use App\Http\Controllers\AdminController;
 use App\Http\Controllers\AuthController;
+use App\Http\Controllers\InvoiceController;
+use App\Http\Controllers\LedgerController;
 use App\Http\Controllers\MessageController;
 use App\Http\Controllers\NotificationController;
+use App\Http\Controllers\PaymentController;
+use App\Http\Controllers\ReceiptController;
+use App\Http\Controllers\RefundController;
 use App\Http\Controllers\OrderController;
 use App\Http\Controllers\QualityController;
 use App\Http\Controllers\QuotationController;
@@ -52,6 +57,13 @@ Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): v
         ->name('verification.review');
 
     Route::middleware('role:admin')->group(function (): void {
+        Route::post('/admin/orders/{order}/verified-payment', [SupervisedSettlementController::class, 'payment'])->name('orders.verified-payment');
+        Route::get('/admin/payments/{payment}/evidence', [SupervisedSettlementController::class, 'paymentEvidence'])->name('payments.evidence');
+        Route::post('/admin/payments/{payment}/approve', [PaymentController::class, 'approve'])->name('payments.approve');
+        Route::post('/admin/payments/{payment}/reject', [PaymentController::class, 'reject'])->name('payments.reject');
+        Route::post('/admin/refunds/{refund}/complete', [RefundController::class, 'complete'])->name('refunds.complete');
+        Route::post('/admin/refunds/{refund}/reject', [RefundController::class, 'reject'])->name('refunds.reject');
+        Route::post('/admin/payments/{payment}/reissue-refund', [RefundController::class, 'reissue'])->name('refunds.reissue');
         Route::post('/admin/shipments/{shipment}/shortage', [ShipmentController::class, 'settleShortage'])->name('shipments.settle-shortage');
         Route::get('/admin/shipments/{shipment}/shortage/evidence', [ShipmentController::class, 'shortageEvidence'])->name('shipments.shortage-evidence');
         Route::post('/admin/orders/{order}/close-remainder', [SupervisedSettlementController::class, 'close'])->name('orders.close-remainder');
@@ -79,6 +91,11 @@ Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): v
 
     Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
     Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
+    Route::get('/payments', [PaymentController::class, 'index'])->name('payments.index');
+    Route::post('/orders/{order}/payments', [PaymentController::class, 'store'])->name('payments.store');
+    Route::get('/orders/{order}/invoice', [InvoiceController::class, 'show'])->name('invoices.show');
+    Route::get('/receipts/{receipt}', [ReceiptController::class, 'show'])->name('receipts.show');
+    Route::get('/ledger', [LedgerController::class, 'index'])->name('ledger.index');
     Route::get('/orders/{order}/shipments', [ShipmentController::class, 'show'])->name('shipments.show');
     Route::post('/orders/{order}/shipments/plan', [ShipmentController::class, 'plan'])->name('shipments.plan');
     Route::post('/shipments/{shipment}/dispatch', [ShipmentController::class, 'dispatch'])->name('shipments.dispatch');

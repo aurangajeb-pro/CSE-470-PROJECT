@@ -144,6 +144,7 @@ class OrderService
             ]);
 
             $this->financeService->recordCharge($order->id);
+            $this->financeService->issueInvoice($order->id);
 
             $quotation->update(['status' => QuotationStatus::Converted]);
             $rfq->update(['status' => RfqStatus::Converted]);
@@ -298,6 +299,7 @@ class OrderService
             ]);
 
             $this->financeService->recordCharge($order->id);
+            $this->financeService->issueInvoice($order->id);
 
             $this->notificationService->notifyUser(
                 $supplier->id,
@@ -686,7 +688,7 @@ class OrderService
                 'note' => "All goods previously received by the buyer were physically returned (Return #{$returnRequest->id}).",
             ]);
 
-            $this->financeService->creditAndRequestRefund($order->id, $returnRequest->id);
+            $this->financeService->creditAndRequestRefund($order->id, "Full order return received (#{$returnRequest->id})", $returnRequest->id);
 
             $this->notificationService->notifyUser(
                 $order->buyer_id,
@@ -1365,7 +1367,7 @@ class OrderService
             'note' => $reason,
         ]);
 
-        $this->financeService->creditAndRequestRefund($order->id);
+        $this->financeService->creditAndRequestRefund($order->id, $reason);
 
         $this->notificationService->notifyUser(
             $order->buyer_id,

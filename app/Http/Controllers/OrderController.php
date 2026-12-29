@@ -42,7 +42,7 @@ class OrderController extends Controller
         $this->authorize('view', $order);
         $order->load([
             'buyer', 'supplier', 'quotation.rfq', 'items', 'statusHistories.changedBy', 'returnRequests.reviewedBy',
-            'refunds', 'shipments.items', 'shipments.shortageSettlement', 'undispatchedSettlement',
+            'payments.receipt', 'refunds.receipt', 'invoice', 'shipments.items', 'shipments.shortageSettlement', 'undispatchedSettlement',
         ]);
 
         return view('orders.show', [
