@@ -21,6 +21,7 @@ use App\Http\Controllers\SupervisedSettlementController;
 use App\Http\Controllers\VerificationController;
 use App\Http\Controllers\ReviewController;
 use App\Http\Controllers\DisputeController;
+use App\Http\Controllers\RecirculationController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route(auth()->check() ? 'dashboard' : 'login'))->name('home');
@@ -143,4 +144,9 @@ Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): v
 // F14: Operational exceptions
 Route::middleware(['auth', 'active.user', 'auth.session', 'role:admin'])->group(function (): void {
     Route::get('/admin/exceptions', [AdminController::class, 'exceptions'])->name('admin.exceptions');
+});
+
+// F13: Textile recirculation analytics
+Route::middleware(['auth', 'active.user', 'auth.session', 'role:supplier,admin'])->group(function (): void {
+    Route::get('/analytics/recirculation', [RecirculationController::class, 'index'])->name('analytics.recirculation');
 });
