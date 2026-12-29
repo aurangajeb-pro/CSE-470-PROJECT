@@ -139,3 +139,8 @@ Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): v
     Route::post('/disputes', [DisputeController::class, 'store'])->name('disputes.store');
     Route::post('/disputes/{dispute}/updates', [DisputeController::class, 'addUpdate'])->name('disputes.update');
 });
+
+// F14: Operational exceptions
+Route::middleware(['auth', 'active.user', 'auth.session', 'role:admin'])->group(function (): void {
+    Route::get('/admin/exceptions', [AdminController::class, 'exceptions'])->name('admin.exceptions');
+});
