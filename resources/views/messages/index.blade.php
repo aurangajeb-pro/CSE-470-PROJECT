@@ -4,8 +4,8 @@
 
 @section('content')
 <div class="grid grid-cols-1 gap-6 lg:grid-cols-3">
-    <div class="rounded-lg border border-slate-200 bg-white p-4">
-        <h1 class="text-lg font-bold text-slate-900">Conversations (F18)</h1>
+    <div class="panel p-4">
+        <h1 class="text-lg font-bold text-slate-900">Conversations</h1>
         <div class="mt-3 space-y-2 text-sm">
             @forelse ($conversations as $conv)
                 <a href="{{ route('messages.show', $conv->id) }}"
@@ -26,7 +26,7 @@
         </div>
     </div>
 
-    <div class="rounded-lg border border-slate-200 bg-white p-6 lg:col-span-2">
+    <div class="panel min-w-0 p-6 lg:col-span-2">
         @if ($activeConversation === null)
             <p class="text-sm text-slate-600">Select a conversation to view messages and formal quotation cards.</p>
         @else
@@ -50,7 +50,7 @@
                         @php $q = $entry['record']; @endphp
                         <div class="rounded border border-emerald-200 bg-emerald-50 p-3 text-xs">
                             <p class="font-semibold text-emerald-900">
-                                Formal Quotation Card (Rev {{ $q->revision }}) — {{ strtoupper($q->status->value) }}
+                                Formal Quotation Card (Rev {{ $q->revision }}) <x-status :value="$q->status->value" />
                             </p>
                             <p class="mt-1 text-slate-700">
                                 Qty: {{ $q->quantity }} kg @ BDT {{ $q->unit_price_bdt }}/kg · Delivery: BDT {{ $q->delivery_charge_bdt }} ·
@@ -68,7 +68,7 @@
                                         </form>
                                         <form method="POST" action="{{ route('quotations.reject', $q) }}">
                                             @csrf
-                                            <button type="submit">Reject Formal Offer</button>
+                                            <button type="submit" class="btn btn-quiet">Reject Formal Offer</button>
                                         </form>
                                     @endcan
                                 @elseif ($q->status === \App\Enums\QuotationStatus::Accepted)
@@ -88,7 +88,7 @@
                                 <span class="font-semibold text-slate-700">{{ $m->sender->name }}</span>
                                 <span>{{ \App\Support\DhakaTime::format($m->created_at) }}</span>
                             </div>
-                            <p class="mt-1 text-slate-800">{{ $m->body }}</p>
+                            <p class="mt-1 whitespace-pre-wrap break-words text-slate-800">{{ $m->body }}</p>
                         </div>
                     @endif
                 @endforeach
@@ -96,10 +96,10 @@
 
             {{ $messages->links() }}
 
-            <form method="POST" action="{{ route('messages.send', $activeConversation->id) }}" class="mt-4 flex gap-2 border-t border-slate-100 pt-4">
+            <form method="POST" action="{{ route('messages.send', $activeConversation->id) }}" class="mt-4 flex flex-wrap gap-2 sm:flex-nowrap border-t border-slate-100 pt-4">
                 @csrf
-                <input type="text" name="body" placeholder="Write a message..." required class="w-full rounded border border-slate-300 px-3 py-2 text-sm">
-                <button type="submit" class="rounded bg-emerald-700 px-4 py-2 text-sm font-semibold text-white">Send</button>
+                <input type="text" name="body" aria-label="Message" placeholder="Write a message..." maxlength="2000" required class="w-full rounded border border-slate-300 px-3 py-2 text-sm">
+                <button type="submit" class="btn">Send</button>
             </form>
             @if ($activeConversation->rfq !== null)
                 @can('revise', $activeConversation->rfq)

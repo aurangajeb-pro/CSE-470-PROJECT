@@ -3,9 +3,9 @@
 @section('title', 'Notifications')
 
 @section('content')
-<div class="rounded-lg border border-slate-200 bg-white p-6">
-    <div class="flex items-center justify-between">
-        <h1 class="text-xl font-bold text-slate-900">Notifications (F18)</h1>
+<div class="panel p-6">
+    <div class="flex flex-wrap items-center justify-between">
+        <h1 class="text-xl font-bold text-slate-900">Notifications</h1>
         <form method="POST" action="{{ route('notifications.read-all') }}">
             @csrf
             <button type="submit" class="rounded border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-50">Mark All Read</button>
@@ -18,6 +18,9 @@
                 <div>
                     <p class="font-medium">{{ $notification->data['message'] ?? $notification->type }}</p>
                     <p class="text-xs text-slate-500">
+                        @if ($notification->read_at === null)
+                            <span class="font-semibold text-emerald-800">Unread</span> ·
+                        @endif
                         {{ $notification->type }} · {{ \App\Support\DhakaTime::format($notification->created_at) }}
                         @if (!empty($notification->data['url']))
                             · <a href="{{ $notification->data['url'] }}" class="text-emerald-700 underline">Open</a>

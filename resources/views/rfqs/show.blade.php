@@ -5,15 +5,15 @@
 @section('content')
 <div class="space-y-6">
     <a href="{{ route('rfqs.index') }}" class="inline-block text-sm font-medium text-emerald-700 hover:underline">Back to RFQs</a>
-    <div class="rounded-lg border border-slate-200 bg-white p-6">
+    <div class="panel p-6">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
                 <h1 class="text-xl font-bold text-slate-900">RFQ #{{ $rfq->id }} — {{ $rfq->listing->batch->material_type }}</h1>
                 <p class="text-sm text-slate-600">
-                    Buyer: {{ $rfq->buyer->name }} · Supplier: {{ $rfq->supplier->name }} · Status: <strong>{{ $rfq->status->value }}</strong>
+                    Buyer: {{ $rfq->buyer->name }} · Supplier: {{ $rfq->supplier->name }} · Status: <x-status :value="$rfq->status->value" />
                 </p>
             </div>
-            <div class="flex gap-2">
+            <div class="flex flex-wrap gap-2">
                 @if ($rfq->conversation)
                     @can('view', $rfq->conversation)
                         <a href="{{ route('messages.show', $rfq->conversation) }}" class="rounded border border-slate-300 px-3 py-1.5 text-xs font-medium hover:bg-slate-50">Open RFQ Chat</a>
@@ -38,14 +38,14 @@
         </dl>
     </div>
 
-    <div class="rounded-lg border border-slate-200 bg-white p-6">
+    <div class="panel p-6">
         <h2 class="text-lg font-semibold text-slate-900">Quotation History</h2>
         <div class="mt-4 space-y-4">
             @foreach ($rfq->quotations as $quote)
                 <div class="rounded border border-slate-200 p-4 text-sm">
                     <div class="flex flex-wrap items-center justify-between gap-2">
                         <p class="font-semibold">
-                            Revision {{ $quote->revision }} · Status: <span class="uppercase">{{ $quote->status->value }}</span>
+                            Revision {{ $quote->revision }} · Status: <x-status :value="$quote->status->value" />
                         </p>
                         <span class="text-xs text-slate-500">Offered by {{ $quote->offeredBy->name }} at {{ \App\Support\DhakaTime::format($quote->created_at) }}</span>
                     </div>
@@ -67,7 +67,7 @@
                         && $quote->status === \App\Enums\QuotationStatus::Accepted && ! $quote->isExpired())
                         <form method="POST" action="{{ route('quotations.checkout', $quote) }}" class="mt-3">
                             @csrf
-                            <button class="rounded bg-emerald-700 px-3 py-1.5 font-semibold text-white">Confirm Purchase &amp; Reserve Stock</button>
+                            <button class="btn">Confirm Purchase &amp; Reserve Stock</button>
                         </form>
                     @endif
                     @if ($rfq->status === \App\Enums\RfqStatus::Open && now()->lt($rfq->expires_at)
@@ -92,7 +92,7 @@
     @can('revise', $rfq)
         @if ($rfq->status === \App\Enums\RfqStatus::Open && now()->lt($rfq->expires_at)
             && ! $rfq->quotations->contains(fn ($quote) => $quote->accepted_at !== null))
-            <div class="rounded-lg border border-slate-200 bg-white p-6">
+            <div class="panel p-6">
                 <h2 class="text-lg font-semibold text-slate-900">Revise Terms or Make a Counteroffer</h2>
                 @include('rfqs.revision-form')
             </div>

@@ -4,10 +4,10 @@
 
 @section('content')
 <div class="space-y-6">
-    <div class="rounded-lg border border-slate-200 bg-white p-6">
+    <div class="panel p-6">
         <div class="flex flex-wrap items-center justify-between gap-3">
             <div>
-                <h1 class="text-xl font-bold text-slate-900">Delivery &amp; Shipments for Order #{{ $order->id }} (F17)</h1>
+                <h1 class="text-xl font-bold text-slate-900">Delivery &amp; Shipments for Order #{{ $order->id }}</h1>
                 <p class="text-sm text-slate-600">
                     Agreed Slots: {{ $order->agreed_shipment_count }} · Delivery State: <strong class="uppercase">{{ str_replace('_', ' ', $deliveryState) }}</strong>
                 </p>
@@ -18,7 +18,7 @@
 
     @php $supervisedDispatch = auth()->user()->hasRole('admin') && auth()->id() !== $order->supplier_id && $order->hasSuspendedParticipant(); @endphp
     @if ((auth()->id() === $order->supplier_id || $supervisedDispatch) && in_array($order->status, [\App\Enums\OrderStatus::Confirmed, \App\Enums\OrderStatus::Processing], true) && $order->shipments->every(fn ($s) => $s->status === \App\Enums\ShipmentStatus::Pending))
-        <div class="rounded-lg border border-slate-200 bg-white p-6">
+        <div class="panel p-6">
             <h2 class="text-lg font-semibold text-slate-900">Plan All {{ $order->agreed_shipment_count }} Shipment Slots</h2>
             <p class="mt-1 text-xs text-slate-600">
                 Delivery charges across all slots must sum to <strong>BDT {{ $order->delivery_charge_bdt }}</strong>. Item allocations must sum to ordered quantities.
@@ -32,11 +32,11 @@
                     <div class="rounded border border-slate-200 p-4">
                         <h3 class="font-semibold text-slate-900">Slot #{{ $shipment->sequence_no }}</h3>
                         <div class="mt-2 grid grid-cols-1 gap-2 sm:grid-cols-5">
-                            <input type="number" step="0.01" name="slots[{{ $shipment->id }}][delivery_charge_bdt]" value="{{ $shipment->delivery_charge_bdt }}" placeholder="Delivery Charge BDT" required class="rounded border border-slate-300 px-2 py-1">
-                            <input type="text" name="slots[{{ $shipment->id }}][transporter_name]" value="{{ $shipment->transporter_name }}" placeholder="Transporter Name" class="rounded border border-slate-300 px-2 py-1">
-                            <input type="text" name="slots[{{ $shipment->id }}][transporter_contact]" value="{{ $shipment->transporter_contact }}" placeholder="Contact" class="rounded border border-slate-300 px-2 py-1">
-                            <input type="text" name="slots[{{ $shipment->id }}][vehicle_reference]" value="{{ $shipment->vehicle_reference }}" placeholder="Vehicle Ref" class="rounded border border-slate-300 px-2 py-1">
-                            <input type="datetime-local" name="slots[{{ $shipment->id }}][estimated_delivery_at]" class="rounded border border-slate-300 px-2 py-1">
+                            <input type="number" step="0.01" name="slots[{{ $shipment->id }}][delivery_charge_bdt]" value="{{ $shipment->delivery_charge_bdt }}" placeholder="Delivery Charge BDT" aria-label="Delivery charge (BDT)" required class="rounded border border-slate-300 px-2 py-1">
+                            <input type="text" name="slots[{{ $shipment->id }}][transporter_name]" value="{{ $shipment->transporter_name }}" placeholder="Transporter Name" aria-label="Transporter name" class="rounded border border-slate-300 px-2 py-1">
+                            <input type="text" name="slots[{{ $shipment->id }}][transporter_contact]" value="{{ $shipment->transporter_contact }}" placeholder="Contact" aria-label="Transporter contact" class="rounded border border-slate-300 px-2 py-1">
+                            <input type="text" name="slots[{{ $shipment->id }}][vehicle_reference]" value="{{ $shipment->vehicle_reference }}" placeholder="Vehicle Ref" aria-label="Vehicle reference" class="rounded border border-slate-300 px-2 py-1">
+                            <input type="datetime-local" aria-label="Estimated delivery (Dhaka)" name="slots[{{ $shipment->id }}][estimated_delivery_at]" class="rounded border border-slate-300 px-2 py-1">
                         </div>
                         <div class="mt-3 space-y-2">
                             @foreach ($order->items as $item)
@@ -64,9 +64,9 @@
                 $shortReceipt = $shipment->hasShortReceipt();
                 $settlement = $shipment->shortageSettlement;
             @endphp
-            <div class="rounded-lg border border-slate-200 bg-white p-6 text-sm">
+            <div class="panel p-6 text-sm">
                 <div class="flex flex-wrap items-center justify-between gap-2">
-                    <h3 class="font-semibold text-slate-900">Shipment #{{ $shipment->sequence_no }} · <span class="uppercase">{{ $settlement ? 'shortage settled' : $shipment->status->value }}</span></h3>
+                    <h3 class="font-semibold text-slate-900">Shipment #{{ $shipment->sequence_no }} · <x-status :value="$settlement ? 'shortage settled' : $shipment->status->value" /></h3>
                     <span class="text-xs text-slate-500">Charge: BDT {{ $shipment->delivery_charge_bdt }}</span>
                 </div>
                 <p class="mt-1 text-xs text-slate-600">
@@ -82,14 +82,14 @@
                     @endif
                 </p>
 
-                <div class="mt-3 overflow-x-auto">
+                <div class="mt-3 overflow-x-auto" tabindex="0" role="region" aria-label="Shipment items">
                     <table class="min-w-full divide-y divide-slate-200 text-xs">
                         <thead class="bg-slate-50 text-left uppercase text-slate-500">
                             <tr>
-                                <th class="px-2 py-1">Item</th>
-                                <th class="px-2 py-1">Allocated</th>
-                                <th class="px-2 py-1">Dispatched</th>
-                                <th class="px-2 py-1">Received</th>
+                                <th scope="col" class="px-2 py-1">Item</th>
+                                <th scope="col" class="px-2 py-1">Allocated</th>
+                                <th scope="col" class="px-2 py-1">Dispatched</th>
+                                <th scope="col" class="px-2 py-1">Received</th>
                             </tr>
                         </thead>
                         <tbody>
@@ -112,11 +112,11 @@
                         @else
                         <form method="POST" action="{{ route('shipments.dispatch', $shipment->id) }}" class="flex flex-wrap items-center gap-2">
                             @csrf
-                            <input type="text" name="tracking_reference" value="{{ $shipment->tracking_reference }}" placeholder="Tracking Ref" class="rounded border border-slate-300 px-2 py-1">
+                            <input type="text" name="tracking_reference" value="{{ $shipment->tracking_reference }}" placeholder="Tracking Ref" aria-label="Tracking reference" class="rounded border border-slate-300 px-2 py-1">
                             @if ($supervisedDispatch)
                                 <label>Actual dispatch evidence <input name="dispatch_evidence" required maxlength="1000"></label>
                             @endif
-                            <button type="submit" class="rounded bg-emerald-700 px-3 py-1.5 font-semibold text-white">{{ $supervisedDispatch ? 'Record Verified Dispatch' : 'Dispatch Shipment' }}</button>
+                            <button type="submit" class="btn">{{ $supervisedDispatch ? 'Record Verified Dispatch' : 'Dispatch Shipment' }}</button>
                         </form>
                         @endif
                     @endif
@@ -152,7 +152,7 @@
                                         value="{{ $shortReceipt ? $si->received_quantity : '' }}" required class="w-24 rounded border border-slate-300 px-2 py-1">
                                 </label>
                             @endforeach
-                            <input type="text" name="proof_of_delivery" placeholder="Proof of delivery notes" @required(auth()->user()->hasRole('admin')) class="rounded border border-slate-300 px-2 py-1">
+                            <input type="text" name="proof_of_delivery" placeholder="Proof of delivery notes" aria-label="Proof of delivery notes" @required(auth()->user()->hasRole('admin')) class="rounded border border-slate-300 px-2 py-1">
                             @if ($shortReceipt)
                                 <label>Resolution reason <input type="text" name="resolution_reason" required></label>
                             @endif
