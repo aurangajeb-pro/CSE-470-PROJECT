@@ -100,6 +100,11 @@ class Order extends Model
         return $this->hasMany(Payment::class, 'order_id')->orderByDesc('created_at');
     }
 
+    public function conversation(): HasOne
+    {
+        return $this->hasOne(Conversation::class, 'order_id');
+    }
+
     public function refunds(): HasMany
     {
         return $this->hasMany(Refund::class, 'order_id')->orderByDesc('created_at');

@@ -4,6 +4,7 @@ namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 
 class Conversation extends Model
 {
@@ -12,6 +13,7 @@ class Conversation extends Model
         'supplier_id',
         'listing_id',
         'rfq_id',
+        'order_id',
     ];
 
     public function buyer(): BelongsTo
@@ -37,5 +39,15 @@ class Conversation extends Model
     public function hasParticipant(int $userId): bool
     {
         return $this->buyer_id === $userId || $this->supplier_id === $userId;
+    }
+
+    public function order(): BelongsTo
+    {
+        return $this->belongsTo(Order::class, 'order_id');
+    }
+
+    public function messages(): HasMany
+    {
+        return $this->hasMany(Message::class, 'conversation_id')->orderBy('created_at')->orderBy('id');
     }
 }

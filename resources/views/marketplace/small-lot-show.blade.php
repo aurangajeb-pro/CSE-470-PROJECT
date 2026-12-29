@@ -22,6 +22,14 @@
         </div>
 
         @include('quality.latest')
+        @auth
+            @if (auth()->id() !== $listing->supplier_id && $listing->isAvailableForTrade())
+                <form method="POST" action="{{ route('messages.start-listing', $listing) }}">
+                    @csrf
+                    <button class="rounded border border-slate-300 px-3 py-1.5 text-sm hover:bg-slate-50">Message Supplier</button>
+                </form>
+            @endif
+        @endauth
 
     </div>
 
