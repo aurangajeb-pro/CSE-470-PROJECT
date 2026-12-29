@@ -88,6 +88,7 @@ class QuotationController extends Controller
         } catch (DomainException $e) {
             return back()->withErrors(['domain' => $e->getMessage()]);
         }
+    }
 
     public function checkout(Request $request, Quotation $quotation): RedirectResponse
     {
@@ -101,6 +102,4 @@ class QuotationController extends Controller
             return back()->withErrors(['domain' => $e->getMessage()]);
         }
     }
-    }
-
 }

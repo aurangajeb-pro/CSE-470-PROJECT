@@ -9,6 +9,11 @@
 @use('App\Support\Decimal')
 <div class="space-y-6">
     <a href="{{ route('orders.index') }}" class="text-sm font-medium text-emerald-700 hover:underline">Back to Orders</a>
+    @php
+        $trackedShipments = $order->shipments->isNotEmpty();
+        $shipmentReceiptsResolved = $trackedShipments && $order->allShipmentsAccountedFor();
+        $shortageReturn = $trackedShipments && $order->shortageAdjustments()['items'] !== [];
+    @endphp
     <section class="rounded-lg border border-slate-200 bg-white p-6">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
@@ -35,6 +40,10 @@
             <div><dt class="text-slate-500">Advance Due (Dhaka)</dt><dd>{{ DhakaTime::format($order->advance_due_at) }}</dd></div>
             <div><dt class="text-slate-500">Delivery Address</dt><dd>{{ $order->delivery_address }}</dd></div>
             <div><dt class="text-slate-500">Agreed Shipments</dt><dd>{{ $order->agreed_shipment_count }}</dd></div>
+            @if ($trackedShipments)
+                <div><dt class="text-slate-500">Delivery State</dt><dd>{{ ucfirst(str_replace('_', ' ', $order->derivedDeliveryState())) }}
+                    <a href="{{ route('shipments.show', $order) }}" class="text-emerald-700 underline">View Shipments</a></dd></div>
+            @endif
             @if ($order->quotation)
                 <div><dt class="text-slate-500">Accepted Quotation</dt><dd><a href="{{ route('rfqs.show', $order->quotation->rfq_id) }}" class="text-emerald-700 hover:underline">RFQ #{{ $order->quotation->rfq_id }} · Rev {{ $order->quotation->revision }}</a></dd></div>
             @endif
@@ -55,21 +64,22 @@
                         <button class="rounded border border-rose-300 bg-rose-50 px-3 py-1.5 font-semibold text-rose-800">Cancel Order</button>
                     </form>
                 @endcan
-            @elseif ($order->status === OrderStatus::Processing)
+            @elseif ($order->status === OrderStatus::Processing && ! $trackedShipments)
                 @can('manageSupplier', $order)
                     <form method="POST" action="{{ route('orders.dispatch', $order) }}">
                         @csrf
                         <button class="rounded bg-emerald-700 px-3 py-1.5 font-semibold text-white">Confirm Full Dispatch</button>
                     </form>
                 @endcan
-            @elseif ($order->status === OrderStatus::Shipped)
+            @elseif ($order->status === OrderStatus::Shipped && ! $trackedShipments)
                 @can('complete', $order)
                     <form method="POST" action="{{ route('orders.deliver', $order) }}">
                         @csrf
                         <button class="rounded bg-emerald-700 px-3 py-1.5 font-semibold text-white">Confirm Full Delivery</button>
                     </form>
                 @endcan
-            @elseif ($order->status === OrderStatus::Delivered && Decimal::isZero($balance, Decimal::MONEY_SCALE))
+            @elseif (($order->status === OrderStatus::Delivered || ($order->status === OrderStatus::Shipped && $shipmentReceiptsResolved))
+                && (! $trackedShipments || $shipmentReceiptsResolved) && Decimal::isZero($balance, Decimal::MONEY_SCALE))
                 @can('complete', $order)
                     <form method="POST" action="{{ route('orders.complete', $order) }}">
                         @csrf
@@ -78,6 +88,24 @@
                 @endcan
             @endif
         </div>
+        @if ($order->undispatchedSettlement)
+            <p class="mt-4 text-sm">Undispatched remainder closed. Material credit BDT {{ $order->undispatchedSettlement->material_credit_bdt }}.
+                Delivery credit BDT {{ $order->undispatchedSettlement->delivery_credit_bdt }}.
+                @if (auth()->user()->hasRole('admin'))
+                    <a class="underline" href="{{ route('orders.remainder-evidence', $order) }}">Download closure evidence</a>
+                @endif
+            </p>
+        @elseif ($trackedShipments && auth()->user()->hasRole('admin') && $order->hasSuspendedParticipant()
+            && $order->status === OrderStatus::Processing && $order->derivedDeliveryState() !== 'pending')
+            <form method="POST" enctype="multipart/form-data" action="{{ route('orders.close-remainder', $order) }}" class="mt-4 space-y-2 rounded border p-4 text-sm">
+                @csrf
+                <h2 class="font-semibold">Close Undispatched Remainder</h2>
+                <label class="block">Delivery credit (BDT) <input type="number" name="delivery_credit_bdt" min="0" step="0.01" required></label>
+                <label class="block">Audit reason <textarea name="reason" maxlength="2000" required></textarea></label>
+                <label class="block">Supporting evidence <input type="file" name="evidence" accept=".pdf,.jpg,.jpeg,.png" required></label>
+                <button class="rounded border px-3 py-1">Close Pending Shipments and Record Credit</button>
+            </form>
+        @endif
     </section>
 
     <section class="rounded-lg border border-slate-200 bg-white p-6">
@@ -139,7 +167,15 @@
                         @can('receive', $returnRequest)
                             <form method="POST" action="{{ route('returns.receive', $returnRequest) }}" class="mt-2 flex flex-wrap gap-3">
                                 @csrf
-                                <label class="inline-flex items-center gap-2"><input name="received_in_full" type="checkbox" value="1" required> All ordered goods physically returned</label>
+                                @if ($shortageReturn)
+                                    @foreach ($order->fulfilledItems() as $itemId => $line)
+                                        <label>{{ $line['item']->material_snapshot['material_type'] }}
+                                            <input aria-label="Received return quantity" name="received_quantities[{{ $itemId }}]" type="number" step="0.001" min="0" max="{{ $line['quantity'] }}" required>
+                                            {{ $line['item']->sale_unit->value }} (expected {{ $line['quantity'] }})
+                                        </label>
+                                    @endforeach
+                                @endif
+                                <label class="inline-flex items-center gap-2"><input name="received_in_full" type="checkbox" value="1" required> All goods previously received by the buyer were physically returned</label>
                                 <button class="rounded bg-emerald-700 px-3 py-1.5 text-white">Confirm Return Receipt</button>
                             </form>
                         @endcan
@@ -148,7 +184,9 @@
             @empty
                 <p class="text-slate-600">No return requests yet.</p>
             @endforelse
-            @if (in_array($order->status, [OrderStatus::Delivered, OrderStatus::Completed], true)
+            @if ((in_array($order->status, [OrderStatus::Delivered, OrderStatus::Completed], true)
+                || ($order->status === OrderStatus::Shipped && $shipmentReceiptsResolved))
+                && (! $trackedShipments || ($shipmentReceiptsResolved && $order->fulfilledItems() !== []))
                 && ! $order->returnRequests->contains(fn ($return) => $return->status !== ReturnRequestStatus::Rejected))
                 @can('manageBuyer', $order)
                     <form method="POST" action="{{ route('returns.store', $order) }}" class="flex flex-wrap items-end gap-2">

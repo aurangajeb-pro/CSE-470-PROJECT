@@ -40,7 +40,10 @@ class OrderController extends Controller
     public function show(Order $order): View
     {
         $this->authorize('view', $order);
-        $order->load(['buyer', 'supplier', 'quotation.rfq', 'items', 'statusHistories.changedBy', 'returnRequests.reviewedBy', 'refunds']);
+        $order->load([
+            'buyer', 'supplier', 'quotation.rfq', 'items', 'statusHistories.changedBy', 'returnRequests.reviewedBy',
+            'refunds', 'shipments.items', 'shipments.shortageSettlement', 'undispatchedSettlement',
+        ]);
 
         return view('orders.show', [
             'order' => $order,

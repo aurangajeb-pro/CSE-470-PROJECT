@@ -10,6 +10,8 @@ use App\Models\Order;
 use App\Models\Payment;
 use App\Models\Refund;
 use App\Models\ReturnRequest;
+use App\Models\ShipmentShortageSettlement;
+use App\Models\UndispatchedSettlement;
 use App\Support\Decimal;
 use Carbon\CarbonInterface;
 
@@ -93,6 +95,30 @@ class FinanceService
             'credit_entry' => $creditEntry,
             'refunds' => $this->allocateRefunds($order, $creditOpKey, $returnRequestId),
         ];
+    }
+
+    public function recordShortageCredit(Order $order, ShipmentShortageSettlement $settlement): void
+    {
+        $this->recordFulfillmentCredit($order, $settlement, "credit:shipment_shortage:{$settlement->id}");
+    }
+
+    public function recordUndispatchedCredit(Order $order, UndispatchedSettlement $settlement): void
+    {
+        $this->recordFulfillmentCredit($order, $settlement, "credit:undispatched:{$settlement->id}");
+    }
+
+    private function recordFulfillmentCredit(Order $order, ShipmentShortageSettlement|UndispatchedSettlement $settlement, string $key): void
+    {
+        $amount = Decimal::add($settlement->material_credit_bdt, $settlement->delivery_credit_bdt);
+        if (! Decimal::isPositive($amount, Decimal::MONEY_SCALE)) {
+            return;
+        }
+
+        LedgerEntry::query()->firstOrCreate(['operation_key' => $key], [
+            'order_id' => $order->id, 'type' => LedgerEntryType::Credit, 'amount_bdt' => $amount,
+            'source_type' => $settlement::class, 'source_id' => $settlement->id,
+        ]);
+        $this->allocateRefunds($order, $key);
     }
 
     private function allocateRefunds(Order $order, string $creditKey, ?int $returnRequestId = null): array

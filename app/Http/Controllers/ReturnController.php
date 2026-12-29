@@ -55,10 +55,14 @@ class ReturnController extends Controller
     {
         $returnRequest->load('order');
         $this->authorize('receive', $returnRequest);
-        $request->validate(['received_in_full' => ['required', 'accepted']]);
+        $data = $request->validate([
+            'received_in_full' => ['required', 'accepted'],
+            'received_quantities' => ['sometimes', 'array'],
+            'received_quantities.*' => ['required', 'numeric', 'decimal:0,3', 'min:0'],
+        ]);
 
         try {
-            $this->orderService->receiveReturn($returnRequest->id, $request->user()->id);
+            $this->orderService->receiveReturn($returnRequest->id, $request->user()->id, $data['received_quantities'] ?? []);
 
             return back()->with('success', 'Physical return confirmed. Received stock was restored and any applicable refund requests were recorded.');
         } catch (DomainException $e) {

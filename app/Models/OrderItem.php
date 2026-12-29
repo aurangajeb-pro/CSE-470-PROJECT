@@ -5,6 +5,7 @@ namespace App\Models;
 use App\Enums\SaleUnit;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class OrderItem extends Model
@@ -57,4 +58,8 @@ class OrderItem extends Model
         return $this->hasOne(Reservation::class, 'order_item_id');
     }
 
+    public function shipmentItems(): HasMany
+    {
+        return $this->hasMany(ShipmentItem::class, 'order_item_id');
+    }
 }

@@ -12,6 +12,7 @@ class StockMovement extends Model
         'batch_id',
         'listing_id',
         'order_item_id',
+        'shipment_item_id',
         'return_request_id',
         'actor_id',
         'type',
@@ -41,6 +42,11 @@ class StockMovement extends Model
     public function orderItem(): BelongsTo
     {
         return $this->belongsTo(OrderItem::class, 'order_item_id');
+    }
+
+    public function shipmentItem(): BelongsTo
+    {
+        return $this->belongsTo(ShipmentItem::class, 'shipment_item_id');
     }
 
     public function returnRequest(): BelongsTo

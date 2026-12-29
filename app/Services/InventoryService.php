@@ -4,12 +4,14 @@ namespace App\Services;
 
 use App\Enums\RecordStatus;
 use App\Enums\ReservationStatus;
+use App\Enums\SaleUnit;
 use App\Enums\StockMovementType;
 use App\Exceptions\DomainException;
 use App\Models\Batch;
 use App\Models\Listing;
 use App\Models\OrderItem;
 use App\Models\Reservation;
+use App\Models\ShipmentItem;
 use App\Models\StockMovement;
 use App\Support\Decimal;
 
@@ -143,6 +145,81 @@ class InventoryService
         ]);
 
         return $reservation->fresh();
+    }
+
+    public function consumeShipmentItem(int $shipmentItemId, ?int $actorId = null): void
+    {
+        $opKey = "dispatch:shipment_item:{$shipmentItemId}";
+        if (StockMovement::query()->where('operation_key', $opKey)->exists()) {
+            return;
+        }
+
+        /** @var ShipmentItem $shipmentItem */
+        $shipmentItem = ShipmentItem::query()->lockForUpdate()->findOrFail($shipmentItemId);
+        /** @var OrderItem $orderItem */
+        $orderItem = OrderItem::query()->lockForUpdate()->findOrFail($shipmentItem->order_item_id);
+        /** @var Reservation $reservation */
+        $reservation = Reservation::query()->lockForUpdate()->where('order_item_id', $orderItem->id)->firstOrFail();
+        [$batch, $listing] = $this->lockListingStock($reservation->listing_id);
+
+        if ($reservation->status !== ReservationStatus::Reserved) {
+            throw new DomainException('Reservation is not active for dispatch.');
+        }
+
+        $dispatchedSaleQty = Decimal::qty($shipmentItem->dispatched_quantity);
+        if (! Decimal::isPositive($dispatchedSaleQty, Decimal::QTY_SCALE)) {
+            return;
+        }
+
+        $dispatchKg = $orderItem->sale_unit === SaleUnit::Bundle
+            ? Decimal::mul($dispatchedSaleQty, $orderItem->kg_per_bundle, Decimal::QTY_SCALE)
+            : $dispatchedSaleQty;
+
+        if (Decimal::comp($dispatchKg, $reservation->remaining_kg, Decimal::QTY_SCALE) > 0) {
+            throw new DomainException('Dispatch quantity exceeds remaining reserved stock.');
+        }
+
+        $newRemaining = Decimal::sub($reservation->remaining_kg, $dispatchKg, Decimal::QTY_SCALE);
+        $newReserved = Decimal::sub($listing->reserved_kg, $dispatchKg, Decimal::QTY_SCALE);
+        $newAllocated = Decimal::sub($listing->allocated_kg, $dispatchKg, Decimal::QTY_SCALE);
+        $newOnHand = Decimal::sub($batch->on_hand_kg, $dispatchKg, Decimal::QTY_SCALE);
+
+        if (
+            Decimal::comp($newRemaining, '0', Decimal::QTY_SCALE) < 0 ||
+            Decimal::comp($newReserved, '0', Decimal::QTY_SCALE) < 0 ||
+            Decimal::comp($newAllocated, '0', Decimal::QTY_SCALE) < 0 ||
+            Decimal::comp($newOnHand, '0', Decimal::QTY_SCALE) < 0
+        ) {
+            throw new DomainException('Negative stock prevented during shipment dispatch.');
+        }
+
+        $reservation->update([
+            'remaining_kg' => $newRemaining,
+            'status' => Decimal::isZero($newRemaining, Decimal::QTY_SCALE)
+                ? ReservationStatus::Consumed
+                : ReservationStatus::Reserved,
+        ]);
+
+        $listing->update([
+            'reserved_kg' => $newReserved,
+            'allocated_kg' => $newAllocated,
+        ]);
+
+        $batch->update([
+            'on_hand_kg' => $newOnHand,
+        ]);
+
+        StockMovement::query()->create([
+            'batch_id' => $batch->id,
+            'listing_id' => $listing->id,
+            'order_item_id' => $orderItem->id,
+            'shipment_item_id' => $shipmentItem->id,
+            'actor_id' => $actorId,
+            'type' => StockMovementType::Dispatch,
+            'quantity_kg' => $dispatchKg,
+            'operation_key' => $opKey,
+            'reason' => "Dispatched shipment item #{$shipmentItem->id}",
+        ]);
     }
 
     public function consumeOrderItem(int $orderItemId, ?int $actorId = null): void

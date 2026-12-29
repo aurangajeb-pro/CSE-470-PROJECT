@@ -7,7 +7,9 @@ use App\Http\Controllers\QualityController;
 use App\Http\Controllers\QuotationController;
 use App\Http\Controllers\ReturnController;
 use App\Http\Controllers\RfqController;
+use App\Http\Controllers\ShipmentController;
 use App\Http\Controllers\SmallLotController;
+use App\Http\Controllers\SupervisedSettlementController;
 use App\Http\Controllers\VerificationController;
 use Illuminate\Support\Facades\Route;
 
@@ -46,6 +48,10 @@ Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): v
         ->name('verification.review');
 
     Route::middleware('role:admin')->group(function (): void {
+        Route::post('/admin/shipments/{shipment}/shortage', [ShipmentController::class, 'settleShortage'])->name('shipments.settle-shortage');
+        Route::get('/admin/shipments/{shipment}/shortage/evidence', [ShipmentController::class, 'shortageEvidence'])->name('shipments.shortage-evidence');
+        Route::post('/admin/orders/{order}/close-remainder', [SupervisedSettlementController::class, 'close'])->name('orders.close-remainder');
+        Route::get('/admin/orders/{order}/remainder-evidence', [SupervisedSettlementController::class, 'closureEvidence'])->name('orders.remainder-evidence');
         Route::get('/admin/accounts', [AdminController::class, 'accounts'])->name('admin.accounts');
         Route::post('/admin/accounts/{user}/status', [AdminController::class, 'updateAccountStatus'])->name('admin.accounts.status');
         Route::post('/admin/accounts/{user}/roles', [AdminController::class, 'updateRoles'])->name('admin.accounts.roles');
@@ -69,6 +75,11 @@ Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): v
 
     Route::get('/orders', [OrderController::class, 'index'])->name('orders.index');
     Route::get('/orders/{order}', [OrderController::class, 'show'])->name('orders.show');
+    Route::get('/orders/{order}/shipments', [ShipmentController::class, 'show'])->name('shipments.show');
+    Route::post('/orders/{order}/shipments/plan', [ShipmentController::class, 'plan'])->name('shipments.plan');
+    Route::post('/shipments/{shipment}/dispatch', [ShipmentController::class, 'dispatch'])->name('shipments.dispatch');
+    Route::post('/shipments/{shipment}/in-transit', [ShipmentController::class, 'markInTransit'])->name('shipments.in-transit');
+    Route::post('/shipments/{shipment}/deliver', [ShipmentController::class, 'markDelivered'])->name('shipments.deliver');
     Route::post('/orders/{order}/cancel', [OrderController::class, 'cancel'])->name('orders.cancel');
     Route::post('/orders/{order}/start-processing', [OrderController::class, 'startProcessing'])->name('orders.start-processing');
     Route::post('/orders/{order}/dispatch', [OrderController::class, 'markDispatched'])->name('orders.dispatch');
