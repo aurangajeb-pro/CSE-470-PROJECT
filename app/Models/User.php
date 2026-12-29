@@ -101,6 +101,16 @@ class User extends Authenticatable
         return $this->hasMany(Rfq::class, 'supplier_id');
     }
 
+    public function buyerOrders(): HasMany
+    {
+        return $this->hasMany(Order::class, 'buyer_id');
+    }
+
+    public function supplierOrders(): HasMany
+    {
+        return $this->hasMany(Order::class, 'supplier_id');
+    }
+
     public function businessVerifications(): HasMany
     {
         return $this->hasMany(BusinessVerification::class, 'user_id');

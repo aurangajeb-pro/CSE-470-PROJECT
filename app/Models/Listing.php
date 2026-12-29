@@ -59,6 +59,16 @@ class Listing extends Model
         return $this->hasMany(Rfq::class, 'listing_id');
     }
 
+    public function reservations(): HasMany
+    {
+        return $this->hasMany(Reservation::class, 'listing_id');
+    }
+
+    public function orderItems(): HasMany
+    {
+        return $this->hasMany(OrderItem::class, 'listing_id');
+    }
+
     public function availableKg(): string
     {
         return Decimal::sub($this->allocated_kg, $this->reserved_kg, Decimal::QTY_SCALE);
