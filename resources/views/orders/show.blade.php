@@ -9,6 +9,10 @@
 @use('App\Support\Decimal')
 <div class="space-y-6">
     <a href="{{ route('orders.index') }}" class="text-sm font-medium text-emerald-700 hover:underline">Back to Orders</a>
+    <a href="{{ route('ledger.index', ['order_id' => $order->id]) }}" class="ml-3 text-sm font-medium text-emerald-700 hover:underline">Order Ledger</a>
+    @if ($order->invoice)
+        <a href="{{ route('invoices.show', $order) }}" class="ml-3 text-sm font-medium text-emerald-700 hover:underline">Invoice</a>
+    @endif
     @php
         $trackedShipments = $order->shipments->isNotEmpty();
         $shipmentReceiptsResolved = $trackedShipments && $order->allShipmentsAccountedFor();
@@ -114,6 +118,42 @@
         @endif
     </section>
 
+    <section class="panel p-6">
+        <h2 class="text-lg font-semibold text-slate-900">Payments</h2>
+        @forelse ($order->payments as $payment)
+            <p class="mt-2 text-sm">BDT {{ $payment->amount_bdt }} · <x-status :value="$payment->status->value" />
+                @if ($payment->receipt)
+                    · <a href="{{ route('receipts.show', $payment->receipt) }}">Receipt</a>
+                @endif
+            </p>
+        @empty
+            <p class="mt-2 text-sm text-slate-600">No payments recorded.</p>
+        @endforelse
+        @if (Decimal::isPositive($balance) && ! in_array($order->status, [OrderStatus::Cancelled, OrderStatus::Returned, OrderStatus::Completed], true))
+            @can('manageBuyer', $order)
+                <form method="POST" action="{{ route('payments.store', $order) }}" class="mt-4 flex flex-wrap items-end gap-3 text-sm">
+                    @csrf
+                    <label>Amount (BDT) <input type="number" name="amount_bdt" min="0.01" max="{{ $balance }}" step="0.01" required></label>
+                    <label>Payment method <input name="payment_method" maxlength="100" required></label>
+                    <label>Reference <input name="reference" maxlength="150" required></label>
+                    <button class="btn">Submit Simulated Payment</button>
+                </form>
+            @endcan
+            @if (auth()->user()->hasRole('admin') && $order->buyer->isSuspended())
+                <form method="POST" enctype="multipart/form-data" action="{{ route('orders.verified-payment', $order) }}" class="mt-4 space-y-2 border-t border-slate-200 pt-4 text-sm">
+                    @csrf
+                    <h3 class="font-semibold">Record Verified Payment for Suspended Buyer</h3>
+                    <label class="block">Amount (BDT) <input type="number" name="amount_bdt" min="0.01" max="{{ $balance }}" step="0.01" required></label>
+                    <label class="block">Payment method <input name="payment_method" maxlength="100" required></label>
+                    <label class="block">Reference <input name="reference" maxlength="150" required></label>
+                    <label class="block">Verification notes <textarea name="reason" maxlength="2000" required></textarea></label>
+                    <label class="block">Payment evidence <input type="file" name="evidence" accept=".pdf,.jpg,.jpeg,.png" required></label>
+                    <button class="btn">Record Verified Payment</button>
+                </form>
+            @endif
+        @endif
+    </section>
+
     <section class="rounded-lg border border-slate-200 bg-white p-6">
         <h2 class="text-lg font-semibold text-slate-900">Order Items</h2>
         <div class="mt-3 overflow-x-auto">
@@ -207,7 +247,20 @@
             <h3 class="mt-4 font-semibold">Refund Requests</h3>
             <ul class="mt-2 list-disc pl-5 text-sm">
                 @foreach ($order->refunds as $refund)
-                    <li>BDT {{ $refund->amount_bdt }} · {{ ucfirst($refund->status->value) }}</li>
+                    <li class="mt-2 flex flex-wrap items-center gap-2">
+                        BDT {{ $refund->amount_bdt }} · <x-status :value="$refund->status->value" />
+                        @if ($refund->receipt)
+                            <a href="{{ route('receipts.show', $refund->receipt) }}">Receipt</a>
+                        @endif
+                        @can('complete', $refund)
+                            @if ($refund->status === \App\Enums\RefundStatus::Pending)
+                                <form method="POST" action="{{ route('refunds.complete', $refund) }}">@csrf <button class="btn">Complete Refund</button></form>
+                                <form method="POST" action="{{ route('refunds.reject', $refund) }}">@csrf <button class="btn btn-quiet">Reject Refund</button></form>
+                            @elseif ($refund->status === \App\Enums\RefundStatus::Rejected)
+                                <form method="POST" action="{{ route('refunds.reissue', $refund->payment_id) }}">@csrf <button class="btn btn-quiet">Reissue Refund</button></form>
+                            @endif
+                        @endcan
+                    </li>
                 @endforeach
             </ul>
         @endif

@@ -6,6 +6,7 @@ use App\Enums\PaymentStatus;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
+use Illuminate\Database\Eloquent\Relations\HasOne;
 
 class Payment extends Model
 {
@@ -47,6 +48,16 @@ class Payment extends Model
     public function refunds(): HasMany
     {
         return $this->hasMany(Refund::class, 'payment_id');
+    }
+
+    public function receipt(): HasOne
+    {
+        return $this->hasOne(Receipt::class, 'payment_id');
+    }
+
+    public function supervisedEvidence(): HasOne
+    {
+        return $this->hasOne(SupervisedPaymentEvidence::class, 'payment_id');
     }
 
 }

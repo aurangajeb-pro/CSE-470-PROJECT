@@ -4,9 +4,12 @@ namespace App\Http\Controllers;
 
 use App\Exceptions\DomainException;
 use App\Models\Order;
+use App\Models\Payment;
+use App\Services\FinanceService;
 use App\Services\OrderService;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 use Throwable;
@@ -21,9 +24,24 @@ class SupervisedSettlementController extends Controller
             'Undispatched shipments cancelled and the approved credit recorded.');
     }
 
+    public function payment(Request $request, Order $order, FinanceService $finance): RedirectResponse
+    {
+        return $this->withEvidence($request, (new \App\Http\Requests\StorePaymentRequest)->rules(),
+            fn (array $data) => $finance->recordVerifiedPayment($order->id, $request->user()->id, $data),
+            'Verified payment recorded and a receipt issued.');
+    }
+
     public function closureEvidence(Order $order): StreamedResponse
     {
         return Storage::disk('local')->download($order->undispatchedSettlement()->firstOrFail()->evidence_path);
+    }
+
+    public function paymentEvidence(Payment $payment): StreamedResponse
+    {
+        $record = DB::table('supervised_payment_evidence')->where('payment_id', $payment->id)->first();
+        abort_if($record === null, 404);
+
+        return Storage::disk('local')->download($record->evidence_path);
     }
 
     private function withEvidence(Request $request, array $rules, callable $record, string $message): RedirectResponse
