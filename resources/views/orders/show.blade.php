@@ -18,14 +18,14 @@
         $shipmentReceiptsResolved = $trackedShipments && $order->allShipmentsAccountedFor();
         $shortageReturn = $trackedShipments && $order->shortageAdjustments()['items'] !== [];
     @endphp
-    <section class="rounded-lg border border-slate-200 bg-white p-6">
+    <section class="panel p-6">
         <div class="flex flex-wrap items-start justify-between gap-4">
             <div>
                 <h1 class="text-2xl font-bold text-slate-900">Order #{{ $order->id }} ({{ strtoupper($order->channel->value) }})</h1>
                 <p class="mt-1 text-sm text-slate-600">
                     Buyer: {{ $order->buyer_snapshot['name'] ?? $order->buyer->name }} · Supplier: {{ $order->supplier_snapshot['name'] ?? $order->supplier->name }}
                 </p>
-                <p class="mt-1 text-sm">Status: <strong>{{ ucfirst($order->status->value) }}</strong></p>
+                <p class="mt-1 text-sm">Status: <x-status :value="$order->status->value" /></p>
             </div>
             @if (in_array(auth()->id(), [$order->buyer_id, $order->supplier_id], true))
                 <form method="POST" action="{{ route('messages.start-order', $order) }}">
@@ -36,7 +36,7 @@
             @can('manageBuyer', $order)
                 <form method="POST" action="{{ route('orders.repeat', $order) }}">
                     @csrf
-                    <button class="rounded border border-emerald-300 bg-emerald-50 px-3 py-1.5 text-sm font-medium text-emerald-900">Repeat Purchase</button>
+                    <button class="btn btn-quiet">Repeat Purchase</button>
                 </form>
             @endcan
         </div>
@@ -64,7 +64,7 @@
                 @can('manageSupplier', $order)
                     <form method="POST" action="{{ route('orders.start-processing', $order) }}">
                         @csrf
-                        <button class="rounded bg-emerald-700 px-3 py-1.5 font-semibold text-white">Start Processing</button>
+                        <button class="btn">Start Processing</button>
                     </form>
                 @endcan
                 @can('cancel', $order)
@@ -78,14 +78,14 @@
                 @can('manageSupplier', $order)
                     <form method="POST" action="{{ route('orders.dispatch', $order) }}">
                         @csrf
-                        <button class="rounded bg-emerald-700 px-3 py-1.5 font-semibold text-white">Confirm Full Dispatch</button>
+                        <button class="btn">Confirm Full Dispatch</button>
                     </form>
                 @endcan
             @elseif ($order->status === OrderStatus::Shipped && ! $trackedShipments)
                 @can('complete', $order)
                     <form method="POST" action="{{ route('orders.deliver', $order) }}">
                         @csrf
-                        <button class="rounded bg-emerald-700 px-3 py-1.5 font-semibold text-white">Confirm Full Delivery</button>
+                        <button class="btn">Confirm Full Delivery</button>
                     </form>
                 @endcan
             @elseif (($order->status === OrderStatus::Delivered || ($order->status === OrderStatus::Shipped && $shipmentReceiptsResolved))
@@ -93,7 +93,7 @@
                 @can('complete', $order)
                     <form method="POST" action="{{ route('orders.complete', $order) }}">
                         @csrf
-                        <button class="rounded bg-emerald-700 px-3 py-1.5 font-semibold text-white">Confirm Order Completion</button>
+                        <button class="btn">Confirm Order Completion</button>
                     </form>
                 @endcan
             @endif
@@ -154,12 +154,12 @@
         @endif
     </section>
 
-    <section class="rounded-lg border border-slate-200 bg-white p-6">
+    <section class="panel p-6">
         <h2 class="text-lg font-semibold text-slate-900">Order Items</h2>
-        <div class="mt-3 overflow-x-auto">
+        <div class="mt-3 overflow-x-auto" tabindex="0" role="region" aria-label="Order items">
             <table class="min-w-full text-left text-sm">
                 <thead class="bg-slate-50 text-slate-600"><tr>
-                    <th class="px-3 py-2">Material</th><th class="px-3 py-2">Quantity</th><th class="px-3 py-2">Weight</th><th class="px-3 py-2">Unit Price</th><th class="px-3 py-2">Line Total</th>
+                    <th scope="col" class="px-3 py-2">Material</th><th scope="col" class="px-3 py-2">Quantity</th><th scope="col" class="px-3 py-2">Weight</th><th scope="col" class="px-3 py-2">Unit Price</th><th scope="col" class="px-3 py-2">Line Total</th>
                 </tr></thead>
                 <tbody class="divide-y divide-slate-100">
                     @foreach ($order->items as $item)
@@ -176,11 +176,11 @@
         </div>
     </section>
 
-    <section class="rounded-lg border border-slate-200 bg-white p-6">
+    <section class="panel p-6">
         <h2 class="text-lg font-semibold text-slate-900">Order History</h2>
         <ol class="mt-3 space-y-2 text-sm">
             @foreach ($order->statusHistories as $history)
-                <li><strong>{{ ucfirst($history->new_status->value) }}</strong> · {{ DhakaTime::format($history->created_at) }}
+                <li><x-status :value="$history->new_status->value" /> · {{ DhakaTime::format($history->created_at) }}
                     · {{ $history->changedBy?->name ?? 'System' }}
                     @if ($history->note)<span class="block text-slate-600">{{ $history->note }}</span>@endif
                 </li>
@@ -188,12 +188,12 @@
         </ol>
     </section>
 
-    <section class="rounded-lg border border-slate-200 bg-white p-6">
+    <section class="panel p-6">
         <h2 class="text-lg font-semibold text-slate-900">Full-Order Returns</h2>
         <div class="mt-3 space-y-3 text-sm">
             @forelse ($order->returnRequests as $returnRequest)
                 <div class="rounded border border-slate-200 p-3">
-                    <p><strong>{{ ucfirst($returnRequest->status->value) }}</strong> · {{ DhakaTime::format($returnRequest->created_at) }}</p>
+                    <p><x-status :value="$returnRequest->status->value" /> · {{ DhakaTime::format($returnRequest->created_at) }}</p>
                     <p class="mt-1">{{ $returnRequest->reason }}</p>
                     @if ($returnRequest->reviewed_at)
                         <p class="text-slate-600">Reviewed by {{ $returnRequest->reviewedBy?->name }} · {{ DhakaTime::format($returnRequest->reviewed_at) }}</p>

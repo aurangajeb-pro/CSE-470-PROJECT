@@ -3,7 +3,7 @@
 @section('title', 'Compare Accepted Offers')
 
 @section('content')
-<div class="rounded-lg border border-slate-200 bg-white p-6">
+<div class="panel p-6">
     <a href="{{ route('rfqs.index') }}" class="mb-3 inline-block text-sm font-medium text-emerald-700 hover:underline">Back to RFQs</a>
     <h1 class="text-xl font-bold text-slate-900">Compare Accepted Quotations</h1>
     <p class="mt-1 text-sm text-slate-600">Compare your accepted, unexpired quotations. Accepted terms are frozen. Availability reflects current stock.</p>
@@ -11,20 +11,20 @@
     @if ($acceptedOffers->isEmpty())
         <p class="mt-4 text-sm text-slate-600">You have no accepted, unexpired quotations.</p>
     @else
-        <div class="mt-4 overflow-x-auto">
+        <div class="mt-4 overflow-x-auto" tabindex="0" role="region" aria-label="Accepted quotation comparison">
             <table class="min-w-full divide-y divide-slate-200 text-sm">
                 <thead class="bg-slate-50 text-left text-xs uppercase text-slate-500">
                     <tr>
-                        <th class="px-3 py-2">RFQ / Rev</th>
-                        <th class="px-3 py-2">Supplier</th>
-                        <th class="px-3 py-2">Material</th>
-                        <th class="px-3 py-2">Qty (kg)</th>
-                        <th class="px-3 py-2">Unit Price</th>
-                        <th class="px-3 py-2">Delivery</th>
-                        <th class="px-3 py-2">Total (BDT)</th>
-                        <th class="px-3 py-2">Payment / Shipments</th>
-                        <th class="px-3 py-2">Expires (Dhaka)</th>
-                        <th class="px-3 py-2">Availability</th>
+                        <th scope="col" class="px-3 py-2">RFQ / Rev</th>
+                        <th scope="col" class="px-3 py-2">Supplier</th>
+                        <th scope="col" class="px-3 py-2">Material</th>
+                        <th scope="col" class="px-3 py-2">Qty (kg)</th>
+                        <th scope="col" class="px-3 py-2">Unit Price</th>
+                        <th scope="col" class="px-3 py-2">Delivery</th>
+                        <th scope="col" class="px-3 py-2">Total (BDT)</th>
+                        <th scope="col" class="px-3 py-2">Payment / Shipments</th>
+                        <th scope="col" class="px-3 py-2">Expires (Dhaka)</th>
+                        <th scope="col" class="px-3 py-2">Availability</th>
                     </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-100">
@@ -48,7 +48,7 @@
                                 @if ($rfq->listing->isAvailableForTrade() && \App\Support\Decimal::comp($rfq->listing->availableKg(), $quote->quantity) >= 0)
                                     <form method="POST" action="{{ route('quotations.checkout', $quote) }}">
                                         @csrf
-                                        <button class="rounded bg-emerald-700 px-3 py-1.5 font-semibold text-white">Confirm &amp; Buy</button>
+                                        <button class="btn">Confirm &amp; Buy</button>
                                     </form>
                                 @else
                                     <span class="text-slate-600">Listing or offered quantity unavailable</span>
