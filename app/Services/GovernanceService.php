@@ -2,10 +2,13 @@
 
 namespace App\Services;
 
+use App\Enums\DisputeStatus;
 use App\Enums\OrderStatus;
 use App\Enums\ReviewModerationStatus;
 use App\Enums\RoleName;
 use App\Exceptions\DomainException;
+use App\Models\Dispute;
+use App\Models\DisputeUpdate;
 use App\Models\Order;
 use App\Models\OrderItem;
 use App\Models\QualityInspection;
@@ -15,6 +18,11 @@ use Illuminate\Support\Facades\DB;
 
 class GovernanceService
 {
+    public function __construct(
+        private readonly NotificationService $notificationService,
+    ) {
+    }
+
     /** The shared DemoSeeder records inspections through this service; F16 does the work. */
     public function recordQualityInspection(int $batchId, int $actorId, array $data): QualityInspection
     {
@@ -97,6 +105,117 @@ class GovernanceService
             ]);
 
             return $review->fresh();
+        });
+    }
+
+    public function openDispute(int $orderId, int $actorId, array $details): Dispute
+    {
+        return DB::transaction(function () use ($orderId, $actorId, $details) {
+            /** @var Order $order */
+            $order = Order::query()->findOrFail($orderId);
+            if (User::query()->findOrFail($actorId)->isSuspended() || ($order->buyer_id !== $actorId && $order->supplier_id !== $actorId)) {
+                throw new DomainException('Only order participants may open a dispute.');
+            }
+
+            $dispute = Dispute::query()->create([
+                'order_id' => $order->id,
+                'opened_by_user_id' => $actorId,
+                'category' => trim($details['category']),
+                'description' => trim($details['description']),
+                'supporting_details' => $details['supporting_details'] ?? null,
+                'status' => DisputeStatus::Open,
+            ]);
+
+            DisputeUpdate::query()->create([
+                'dispute_id' => $dispute->id,
+                'actor_id' => $actorId,
+                'status' => DisputeStatus::Open,
+                'notes' => 'Dispute opened: '.trim($details['description']),
+            ]);
+
+            $counterpartId = $actorId === $order->buyer_id ? $order->supplier_id : $order->buyer_id;
+            $this->notificationService->notifyUser(
+                $counterpartId,
+                "dispute.updated:{$dispute->id}:opened",
+                'dispute',
+                $dispute->id,
+                "A dispute (#{$dispute->id}) was opened for Order #{$order->id}.",
+                'dispute.updated',
+                route('disputes.show', $dispute->id)
+            );
+
+            return $dispute;
+        });
+    }
+
+    public function addDisputeUpdate(int $disputeId, int $actorId, ?DisputeStatus $newStatus, string $notes, ?string $resolution = null): Dispute
+    {
+        return DB::transaction(function () use ($disputeId, $actorId, $newStatus, $notes, $resolution) {
+            /** @var User $actor */
+            $actor = User::query()->findOrFail($actorId);
+            /** @var Dispute $dispute */
+            $dispute = Dispute::query()->with('order')->lockForUpdate()->findOrFail($disputeId);
+            $order = $dispute->order;
+
+            $isAdmin = $actor->hasRole(RoleName::Admin);
+            $isParticipant = $order->buyer_id === $actorId || $order->supplier_id === $actorId;
+
+            if ($actor->isSuspended() || (! $isAdmin && ! $isParticipant)) {
+                throw new DomainException('Only order participants or administrators can update this dispute.');
+            }
+            if (in_array($dispute->status, [DisputeStatus::Resolved, DisputeStatus::Rejected], true)) {
+                throw new DomainException('This dispute is already closed.');
+            }
+
+            $newStatus ??= $dispute->status;
+            if ($newStatus !== $dispute->status) {
+                if (! $isAdmin) {
+                    throw new DomainException('Only an administrator can change the dispute status.');
+                }
+                $allowed = match ($dispute->status) {
+                    DisputeStatus::Open => [DisputeStatus::UnderReview],
+                    DisputeStatus::UnderReview => [DisputeStatus::Resolved, DisputeStatus::Rejected],
+                    default => [],
+                };
+                if (! in_array($newStatus, $allowed, true)) {
+                    throw new DomainException('This dispute transition is not allowed.');
+                }
+            }
+
+            $isClosing = in_array($newStatus, [DisputeStatus::Resolved, DisputeStatus::Rejected], true);
+            if ($isClosing && empty(trim((string) $resolution))) {
+                throw new DomainException('Closing a dispute requires a recorded administrator resolution.');
+            }
+
+            $dispute->update([
+                'status' => $newStatus,
+                'resolution' => $isClosing ? trim((string) $resolution) : $dispute->resolution,
+                'resolved_by_user_id' => $isClosing ? $actorId : $dispute->resolved_by_user_id,
+                'closed_at' => $isClosing ? now() : null,
+            ]);
+
+            $update = DisputeUpdate::query()->create([
+                'dispute_id' => $dispute->id,
+                'actor_id' => $actorId,
+                'status' => $newStatus,
+                'notes' => trim($notes),
+            ]);
+
+            foreach ([$order->buyer_id, $order->supplier_id] as $participantId) {
+                if ($participantId !== $actorId) {
+                    $this->notificationService->notifyUser(
+                        $participantId,
+                        "dispute.updated:{$update->id}",
+                        'dispute',
+                        $dispute->id,
+                        "Dispute #{$dispute->id} for Order #{$order->id} updated to {$newStatus->value}.",
+                        'dispute.updated',
+                        route('disputes.show', $dispute->id)
+                    );
+                }
+            }
+
+            return $dispute->fresh(['updates']);
         });
     }
 }
