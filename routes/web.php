@@ -19,6 +19,7 @@ use App\Http\Controllers\ShipmentController;
 use App\Http\Controllers\SmallLotController;
 use App\Http\Controllers\SupervisedSettlementController;
 use App\Http\Controllers\VerificationController;
+use App\Http\Controllers\ReviewController;
 use Illuminate\Support\Facades\Route;
 
 Route::get('/', fn () => redirect()->route(auth()->check() ? 'dashboard' : 'login'))->name('home');
@@ -119,4 +120,13 @@ Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): v
     Route::get('/notifications', [NotificationController::class, 'index'])->name('notifications.index');
     Route::post('/notifications/{notification}/read', [NotificationController::class, 'markRead'])->name('notifications.read');
     Route::post('/notifications/read-all', [NotificationController::class, 'markAllRead'])->name('notifications.read-all');
+});
+
+// F19: Ratings and reviews
+Route::middleware(['auth', 'active.user', 'auth.session'])->group(function (): void {
+    Route::get('/reviews', [ReviewController::class, 'index'])->name('reviews.index');
+    Route::post('/reviews', [ReviewController::class, 'store'])->name('reviews.store');
+    Route::post('/admin/reviews/{review}/moderate', [ReviewController::class, 'moderate'])
+        ->middleware('role:admin')
+        ->name('reviews.moderate');
 });
